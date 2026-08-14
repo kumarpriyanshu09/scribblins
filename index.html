@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Scribblins — seed-born ink creatures</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Special+Elite&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+      <header class="chrome">
+        <div class="brand">
+          <h1>Scribblins</h1>
+          <p>every beast is a seed + ink. no assets.</p>
+        </div>
+        <form id="seed-form" class="seed-row" autocomplete="off">
+          <label>
+            seed
+            <input id="seed-input" name="seed" spellcheck="false" />
+          </label>
+          <button type="submit">hatch</button>
+          <button type="button" id="btn-random">another page</button>
+          <button type="button" id="btn-jury">jury board</button>
+        </form>
+      </header>
+      <aside id="inspect" class="inspect" hidden>
+        <h2 id="inspect-name">—</h2>
+        <p id="inspect-seed" class="mono"></p>
+        <dl id="inspect-traits"></dl>
+        <div class="inspect-actions">
+          <button type="button" id="btn-reseed">reseed this one</button>
+          <button type="button" id="btn-export">export png</button>
+          <button type="button" id="btn-close">close</button>
+        </div>
+      </aside>
+      <div id="jury" class="jury" hidden></div>
+      <footer class="hint">
+        drag to look · click a creature · space for a new menagerie · j for jury
+      </footer>
+    </div>
+    <span class="font-probe" aria-hidden="true">0123456789 Scribblins</span>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
