@@ -126,6 +126,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("resize", () => resizeCabinet(cab));
+requestAnimationFrame(() => resizeCabinet(cab));
 
 function tick() {
   if (view === "cabinet") updateCabinet(cab);
