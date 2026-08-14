@@ -36,8 +36,8 @@ export function layoutAnchors(creature: Creature, anim: AnimState, frame: Frame)
       headCy = bodyCy - bh * 0.04 - anim.headBob * 4;
       break;
     case "pear":
-      bodyCy = frame.ground - bh * 0.5;
-      headCy = bodyCy - bh * 0.52 - hh * (0.42 - head.overlap) - head.neck * frame.h - anim.headBob * 5;
+      bodyCy = frame.ground - bh * 0.42;
+      headCy = bodyCy - bh * 0.35 - hh * (0.38 - head.overlap) - head.neck * frame.h - anim.headBob * 5;
       break;
     case "squat":
       bodyCy = frame.ground - bh * 0.48;

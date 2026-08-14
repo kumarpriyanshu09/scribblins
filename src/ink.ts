@@ -203,36 +203,29 @@ export class InkPen {
     }
   }
 
-  hatchBlob(points: Point[], color: string, spacing = 5.5, angle = 0.7) {
+  hatchBlob(points: Point[], color: string) {
     const { ctx } = this;
-    ctx.save();
-    pathFrom(ctx, this.wobble(points, true, 0.4), true);
-    ctx.clip();
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const p of points) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
     const c = centroid(points);
-    ctx.strokeStyle = color;
-    ctx.globalAlpha *= 0.35;
-    const ca = Math.cos(angle);
-    const sa = Math.sin(angle);
-    const diag = Math.hypot(maxX - minX, maxY - minY);
-    for (let d = -diag; d < diag; d += spacing + this.rng() * 1.2) {
-      const x0 = c.x + ca * d - sa * diag;
-      const y0 = c.y + sa * d + ca * diag;
-      const x1 = c.x + ca * d + sa * diag;
-      const y1 = c.y + sa * d - ca * diag;
-      const mx = (x0 + x1) / 2;
-      const my = (y0 + y1) / 2;
-      if (mx - c.x + (my - c.y) * 0.35 > 4) continue;
-      this.line({ x: x0, y: y0 }, { x: x1, y: y1 }, 0.7);
+    ctx.save();
+    pathFrom(ctx, this.wobble(points, true, 0.35), true);
+    ctx.clip();
+    ctx.globalAlpha *= 0.42;
+    const shadow = scaleAbout(
+      points.map((p) => ({ x: p.x - 6, y: p.y + 8 })),
+      { x: c.x - 10, y: c.y + 12 },
+      0.58,
+    );
+    this.fillBlob(shadow, color, 0.96);
+    ctx.restore();
+    ctx.save();
+    pathFrom(ctx, this.wobble(points, true, 0.3), true);
+    ctx.clip();
+    ctx.globalAlpha *= 0.2;
+    const edge = c;
+    for (let i = 0; i < 7; i++) {
+      const p = points[Math.floor((i / 7) * points.length)]!;
+      if (p.x > edge.x + 2 && p.y < edge.y - 2) continue;
+      this.line(p, { x: p.x - 10 - i, y: p.y + 8 }, 0.7);
     }
     ctx.restore();
   }
@@ -268,7 +261,17 @@ export class InkPen {
   }
 
   fillEllipse(cx: number, cy: number, rx: number, ry: number, color: string, rot = 0) {
-    const pts = sampleSuperellipse(cx, cy, rx, ry, 2, [], 18, rot);
+    const segs = rx < 16 ? 11 : 18;
+    const pts = sampleSuperellipse(cx, cy, rx, ry, 2, [], segs, rot);
+    if (rx < 16) {
+      const j = jitterPoints(pts, this.rng, Math.max(0.35, this.style.roughness * 0.45), true);
+      const c = centroid(j);
+      const inner = scaleAbout(j, c, 0.98);
+      this.ctx.fillStyle = color;
+      pathFrom(this.ctx, inner, true);
+      this.ctx.fill();
+      return;
+    }
     this.fillBlob(pts, color, 0.98);
   }
 

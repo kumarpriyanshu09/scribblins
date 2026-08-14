@@ -35,12 +35,12 @@ import type {
 } from "./types.ts";
 
 function harmonics(rng: Rng, maxAmp: number): Harmonic[] {
-  const count = irange(rng, 2, 4);
+  const count = irange(rng, 2, 5);
   const list: Harmonic[] = [];
   for (let i = 0; i < count; i++) {
     list.push({
-      freq: irange(rng, 2, 6),
-      amp: range(rng, maxAmp * 0.25, maxAmp),
+      freq: irange(rng, 2, 7),
+      amp: range(rng, -maxAmp, maxAmp),
       phase: range(rng, 0, Math.PI * 2),
     });
   }
@@ -48,17 +48,25 @@ function harmonics(rng: Rng, maxAmp: number): Harmonic[] {
 }
 
 function generatePalette(rng: Rng): Palette {
-  const loud = chance(rng, 0.12);
-  const hue = range(rng, 0, 360);
-  const sat = loud ? range(rng, 0.38, 0.58) : range(rng, 0.16, 0.38);
-  const light = range(rng, 0.46, 0.74);
+  const loud = chance(rng, 0.08);
+  const family = weighted(rng, [
+    [range(rng, 18, 48), 0.28],
+    [range(rng, 70, 110), 0.18],
+    [range(rng, 140, 175), 0.14],
+    [range(rng, 200, 230), 0.12],
+    [range(rng, 330, 360), 0.16],
+    [range(rng, 260, 290), 0.12],
+  ]);
+  const hue = family;
+  const sat = loud ? range(rng, 0.32, 0.48) : range(rng, 0.12, 0.3);
+  const light = range(rng, 0.42, 0.68);
   const fill = hsl(hue, sat, light);
-  const fillShadow = hsl(hue, Math.min(0.55, sat * 1.15), light * 0.68);
-  const blush = hsl(range(rng, 4, 22), range(rng, 0.32, 0.55), range(rng, 0.58, 0.72));
-  const ink = hsl(range(rng, 18, 38), range(rng, 0.16, 0.32), range(rng, 0.09, 0.16));
-  const sclera = hsl(range(rng, 32, 48), range(rng, 0.08, 0.2), range(rng, 0.9, 0.96));
-  const accent = hsl((hue + range(rng, 28, 110)) % 360, range(rng, 0.28, 0.52), range(rng, 0.36, 0.55));
-  const iris = hsl(range(rng, 0, 360), range(rng, 0.2, 0.45), range(rng, 0.22, 0.42));
+  const fillShadow = hsl(hue, Math.min(0.45, sat * 1.2), light * 0.62);
+  const blush = hsl(range(rng, 4, 18), range(rng, 0.28, 0.45), range(rng, 0.52, 0.66));
+  const ink = hsl(range(rng, 22, 36), range(rng, 0.18, 0.32), range(rng, 0.08, 0.14));
+  const sclera = hsl(range(rng, 36, 48), range(rng, 0.08, 0.16), range(rng, 0.88, 0.95));
+  const accent = hsl((hue + range(rng, 18, 50)) % 360, range(rng, 0.22, 0.4), range(rng, 0.32, 0.48));
+  const iris = hsl(range(rng, hue - 20, hue + 40), range(rng, 0.18, 0.38), range(rng, 0.2, 0.36));
   return { fill, fillShadow, blush, ink, sclera, accent, iris };
 }
 
@@ -76,73 +84,73 @@ function generateInk(rng: Rng): InkStyle {
 
 function generateBody(rng: Rng): Body {
   const type = weighted<BodyType>(rng, [
-    ["blob", 0.34],
+    ["blob", 0.22],
     ["pear", 0.22],
     ["squat", 0.14],
-    ["bean", 0.12],
-    ["lanky", 0.1],
-    ["block", 0.08],
+    ["bean", 0.14],
+    ["lanky", 0.16],
+    ["block", 0.12],
   ]);
   switch (type) {
     case "blob":
       return {
         type,
-        width: range(rng, 0.38, 0.52),
-        height: range(rng, 0.4, 0.54),
-        superN: range(rng, 1.7, 2.45),
-        harmonics: harmonics(rng, 0.09),
-        lean: range(rng, -0.08, 0.08),
-        belly: range(rng, 0.04, 0.16),
+        width: range(rng, 0.4, 0.56),
+        height: range(rng, 0.36, 0.5),
+        superN: range(rng, 1.55, 2.2),
+        harmonics: harmonics(rng, 0.14),
+        lean: range(rng, -0.1, 0.1),
+        belly: range(rng, 0.08, 0.22),
       };
     case "pear":
       return {
         type,
-        width: range(rng, 0.28, 0.4),
-        height: range(rng, 0.26, 0.36),
-        superN: range(rng, 1.85, 2.6),
-        harmonics: harmonics(rng, 0.07),
-        lean: range(rng, -0.06, 0.06),
-        belly: range(rng, 0.08, 0.2),
+        width: range(rng, 0.2, 0.3),
+        height: range(rng, 0.2, 0.3),
+        superN: range(rng, 1.7, 2.4),
+        harmonics: harmonics(rng, 0.1),
+        lean: range(rng, -0.08, 0.08),
+        belly: range(rng, 0.1, 0.24),
       };
     case "squat":
       return {
         type,
-        width: range(rng, 0.44, 0.58),
-        height: range(rng, 0.28, 0.4),
-        superN: range(rng, 2.2, 3.4),
-        harmonics: harmonics(rng, 0.08),
-        lean: range(rng, -0.05, 0.05),
-        belly: range(rng, 0.12, 0.24),
+        width: range(rng, 0.52, 0.7),
+        height: range(rng, 0.2, 0.3),
+        superN: range(rng, 2.0, 3.2),
+        harmonics: harmonics(rng, 0.12),
+        lean: range(rng, -0.06, 0.06),
+        belly: range(rng, 0.16, 0.3),
       };
     case "bean":
       return {
         type,
-        width: range(rng, 0.3, 0.42),
-        height: range(rng, 0.42, 0.56),
-        superN: range(rng, 1.6, 2.2),
-        harmonics: harmonics(rng, 0.11),
-        lean: range(rng, -0.28, 0.28),
-        belly: range(rng, 0.05, 0.14),
+        width: range(rng, 0.26, 0.38),
+        height: range(rng, 0.46, 0.62),
+        superN: range(rng, 1.45, 2.05),
+        harmonics: harmonics(rng, 0.16),
+        lean: range(rng, -0.38, 0.38),
+        belly: range(rng, 0.06, 0.16),
       };
     case "lanky":
       return {
         type,
-        width: range(rng, 0.18, 0.28),
-        height: range(rng, 0.38, 0.52),
-        superN: range(rng, 1.9, 2.8),
-        harmonics: harmonics(rng, 0.06),
-        lean: range(rng, -0.12, 0.12),
-        belly: range(rng, 0.0, 0.08),
+        width: range(rng, 0.12, 0.2),
+        height: range(rng, 0.46, 0.62),
+        superN: range(rng, 1.8, 2.6),
+        harmonics: harmonics(rng, 0.08),
+        lean: range(rng, -0.16, 0.16),
+        belly: range(rng, 0.0, 0.06),
       };
     case "block":
       return {
         type,
-        width: range(rng, 0.34, 0.48),
-        height: range(rng, 0.32, 0.46),
-        superN: range(rng, 3.4, 5.8),
-        harmonics: harmonics(rng, 0.045),
-        lean: range(rng, -0.04, 0.04),
-        belly: range(rng, 0.0, 0.08),
+        width: range(rng, 0.32, 0.46),
+        height: range(rng, 0.38, 0.54),
+        superN: range(rng, 4.2, 7.2),
+        harmonics: harmonics(rng, 0.035),
+        lean: range(rng, -0.03, 0.03),
+        belly: range(rng, 0.0, 0.06),
       };
     default:
       return assertNever(type);
@@ -164,12 +172,12 @@ function generateHead(rng: Rng, body: Body): Head {
       };
     case "pear":
       return {
-        width: range(rng, 0.32, 0.46),
-        height: range(rng, 0.3, 0.42),
-        superN: range(rng, 1.75, 2.5),
-        harmonics: harmonics(rng, 0.07),
-        neck: range(rng, 0.02, 0.07),
-        overlap: range(rng, 0.18, 0.34),
+        width: range(rng, 0.38, 0.54),
+        height: range(rng, 0.34, 0.48),
+        superN: range(rng, 1.7, 2.4),
+        harmonics: harmonics(rng, 0.09),
+        neck: range(rng, 0.03, 0.09),
+        overlap: range(rng, 0.32, 0.5),
         offsetX: range(rng, -0.04, 0.04),
         tilt: range(rng, -0.12, 0.12),
       };
@@ -197,12 +205,12 @@ function generateHead(rng: Rng, body: Body): Head {
       };
     case "lanky":
       return {
-        width: range(rng, 0.22, 0.32),
-        height: range(rng, 0.22, 0.32),
-        superN: range(rng, 1.8, 2.6),
-        harmonics: harmonics(rng, 0.05),
-        neck: range(rng, 0.04, 0.1),
-        overlap: range(rng, 0.12, 0.24),
+        width: range(rng, 0.26, 0.38),
+        height: range(rng, 0.26, 0.36),
+        superN: range(rng, 1.7, 2.4),
+        harmonics: harmonics(rng, 0.06),
+        neck: range(rng, 0.06, 0.14),
+        overlap: range(rng, 0.18, 0.32),
         offsetX: range(rng, -0.05, 0.05),
         tilt: range(rng, -0.14, 0.14),
       };
@@ -230,36 +238,35 @@ export function generateEyes(rng: Rng, head: Head): Eyes {
     [3, 0.12],
   ] as const);
   const style = weighted<EyeStyle>(rng, [
-    ["pupil", 0.46],
-    ["sleepy", 0.13],
+    ["pupil", 0.5],
+    ["sleepy", 0.14],
     ["dot", 0.1],
     ["goat", 0.08],
-    ["ring", 0.07],
-    ["button", 0.06],
-    ["spiral", 0.06],
-    ["cross", 0.04],
+    ["ring", 0.06],
+    ["button", 0.05],
+    ["spiral", 0.04],
+    ["cross", 0.03],
   ]);
 
-  // Offsets are fractions of head size (center = 0). Kept small so pairs sit inside the skull.
+  // Head-relative. Same organ for every style: socket + sclera + pupil variant.
   const baseRx =
-    count === 1 ? range(rng, 0.16, 0.24) : count === 3 ? range(rng, 0.08, 0.12) : range(rng, 0.11, 0.16);
-  const aspect = style === "sleepy" ? range(rng, 0.48, 0.72) : range(rng, 0.78, 1.02);
-  const closeSet = range(rng, 0.82, 1.12);
-  const eyeLine = range(rng, -0.1, 0.04) + head.tilt * 0.04;
+    count === 1 ? range(rng, 0.18, 0.28) : count === 3 ? range(rng, 0.09, 0.13) : range(rng, 0.14, 0.2);
+  const aspect = style === "sleepy" ? range(rng, 0.5, 0.7) : range(rng, 0.82, 1.0);
+  const closeSet = range(rng, 0.88, 1.08);
+  const eyeLine = range(rng, -0.08, 0.02) + head.tilt * 0.04;
 
   const list: Eye[] = [];
   if (count === 1) {
     list.push(makeEye(rng, 0, eyeLine, baseRx, aspect, style));
   } else if (count === 2) {
-    const span = range(rng, 0.2, 0.28) * closeSet;
-    const yOff = range(rng, -0.012, 0.012);
-    list.push(makeEye(rng, -span, eyeLine + yOff, baseRx * range(rng, 0.94, 1.0), aspect, style));
-    list.push(makeEye(rng, span, eyeLine - yOff, baseRx * range(rng, 0.96, 1.05), aspect, style));
+    const span = range(rng, 0.22, 0.3) * closeSet;
+    list.push(makeEye(rng, -span, eyeLine, baseRx, aspect, style));
+    list.push(makeEye(rng, span, eyeLine, baseRx * range(rng, 0.98, 1.02), aspect, style));
   } else {
-    const span = range(rng, 0.18, 0.24) * closeSet;
-    list.push(makeEye(rng, -span, eyeLine + 0.04, baseRx, aspect, style));
-    list.push(makeEye(rng, span, eyeLine + 0.038, baseRx * range(rng, 0.95, 1.05), aspect, style));
-    list.push(makeEye(rng, range(rng, -0.03, 0.03), eyeLine - 0.22, baseRx * 0.9, aspect, style));
+    const span = range(rng, 0.2, 0.26) * closeSet;
+    list.push(makeEye(rng, -span, eyeLine + 0.03, baseRx, aspect, style));
+    list.push(makeEye(rng, span, eyeLine + 0.03, baseRx, aspect, style));
+    list.push(makeEye(rng, 0, eyeLine - 0.2, baseRx * 0.92, aspect, style));
   }
 
   return {
@@ -309,8 +316,8 @@ function generateMouth(rng: Rng, eyes: Eyes): Mouth {
   const lowest = Math.max(...eyes.list.map((e) => e.y + e.ry));
   return {
     style,
-    y: lowest + range(rng, 0.1, 0.2),
-    width: range(rng, 0.16, 0.32),
+    y: lowest + range(rng, 0.12, 0.22),
+    width: range(rng, 0.2, 0.38),
     open: style === "o" || style === "fangs" ? range(rng, 0.35, 0.8) : range(rng, 0.05, 0.25),
   };
 }
@@ -577,9 +584,21 @@ export function generateCreature(seed: number): Creature {
   const face = generateFace(rng, head);
   const extras = generateExtras(rng, body);
   const accessories = generateAccessories(rng, face.eyes);
+  reconcileCrown(extras, accessories);
   const personality = generatePersonality(rng, body);
   const name = generateName(rng);
   return { seed: seed >>> 0, name, palette, ink, body, head, face, extras, accessories, personality };
+}
+
+function reconcileCrown(extras: Extras, accessories: Accessory[]) {
+  const hat = accessories.find((a): a is Extract<Accessory, { kind: "hat" }> => a.kind === "hat");
+  if (!hat) return;
+  extras.hair.style = "none";
+  extras.antennae.count = 0;
+  if (hat.hat === "top" || hat.hat === "cone" || hat.hat === "beanie") {
+    extras.horns.style = "none";
+    extras.horns.count = 0;
+  }
 }
 
 export function describeCreature(c: Creature): { label: string; value: string }[] {
@@ -593,6 +612,7 @@ export function describeCreature(c: Creature): { label: string; value: string }[
     { label: "hair", value: c.extras.hair.style },
     { label: "horns", value: c.extras.horns.style },
     { label: "ears", value: c.extras.ears.style },
+    { label: "antennae", value: c.extras.antennae.count ? String(c.extras.antennae.count) : "none" },
     { label: "kit", value: hats.length ? hats.join(", ") : "bare" },
   ];
 }

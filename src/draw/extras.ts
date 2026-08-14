@@ -97,7 +97,7 @@ export function drawHorns(pen: InkPen, creature: Creature, anchors: Anchors) {
         const t = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
         const base: Point = {
           x: anchors.crown.x + t * anchors.headRadiusX * 0.55,
-          y: anchors.crown.y + 4,
+          y: anchors.crown.y + 10,
         };
         const tip: Point = {
           x: base.x + t * h.length * 40,
@@ -136,7 +136,7 @@ export function drawHair(pen: InkPen, creature: Creature, anchors: Anchors) {
         const spread = h.style === "mohawk" ? 0.18 : 0.85;
         const base: Point = {
           x: anchors.crown.x + t * anchors.headRadiusX * spread,
-          y: anchors.crown.y + 6,
+          y: anchors.crown.y + 14,
         };
         const len = h.length * 180 * (h.style === "wisps" ? 1.3 : 1);
         const tip: Point = {

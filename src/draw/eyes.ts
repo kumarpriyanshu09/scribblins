@@ -56,6 +56,20 @@ function drawButton(pen: InkPen, x: number, y: number, rx: number, ry: number, c
   pen.scribbleDot(x + d, y + d * 0.15, d * 0.28, pen.color);
 }
 
+function drawSocket(
+  pen: InkPen,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  ink: string,
+) {
+  pen.ctx.save();
+  pen.ctx.globalAlpha *= 0.38;
+  pen.fillEllipse(x, y + ry * 0.08, rx * 1.16, ry * 1.22, ink);
+  pen.ctx.restore();
+}
+
 function drawStyle(
   pen: InkPen,
   style: EyeStyle,
@@ -72,45 +86,41 @@ function drawStyle(
   const px = x + clamp(glanceX * rx * 0.42, -rx * 0.45, rx * 0.45);
   const py = y + clamp(glanceY * ry * 0.38, -ry * 0.4, ry * 0.4);
 
+  drawSocket(pen, x, y, rx, ry, palette.ink);
+  pen.fillEllipse(x, y, rx, ry, palette.sclera);
+  pen.strokeEllipse(x, y, rx, ry, pen.style.thickness * 0.72);
+
   switch (style) {
     case "dot":
-      pen.fillEllipse(px, py, rx * 0.55, ry * 0.55, palette.ink);
+      pen.fillEllipse(px, py, rx * 0.72, ry * 0.72, palette.ink);
+      highlightDot(pen, px, py, rx, highlight, palette.sclera);
       return;
     case "cross":
-      drawCross(pen, x, y, rx, ry);
+      drawCross(pen, px, py, rx * 0.55, ry * 0.55);
+      highlightDot(pen, px - rx * 0.2, py - ry * 0.2, rx, highlight, palette.sclera);
       return;
     case "spiral":
-      pen.fillEllipse(x, y, rx, ry, palette.sclera);
-      pen.strokeEllipse(x, y, rx, ry, pen.style.thickness * 0.7);
-      drawSpiral(pen, px, py, Math.min(rx, ry) * 0.72);
+      drawSpiral(pen, px, py, Math.min(rx, ry) * 0.7);
+      highlightDot(pen, px, py, rx, highlight, palette.sclera);
       return;
     case "button":
-      drawButton(pen, x, y, rx, ry, palette.accent);
+      drawButton(pen, px, py, rx * 0.55, ry * 0.55, palette.accent);
       return;
     case "ring":
-      pen.fillEllipse(x, y, rx, ry, palette.sclera);
-      pen.strokeEllipse(x, y, rx, ry, pen.style.thickness * 0.75);
-      pen.strokeEllipse(px, py, rx * 0.42, ry * 0.42, pen.style.thickness * 0.85);
+      pen.strokeEllipse(px, py, rx * 0.48, ry * 0.48, pen.style.thickness * 0.9);
       highlightDot(pen, px, py, rx, highlight, palette.sclera);
       return;
     case "goat":
-      pen.fillEllipse(x, y, rx, ry, palette.sclera);
-      pen.strokeEllipse(x, y, rx, ry, pen.style.thickness * 0.7);
-      pen.fillEllipse(px, py, rx * 0.62, ry * 0.18, palette.ink);
-      pen.strokeEllipse(px, py, rx * 0.62, ry * 0.18, pen.style.thickness * 0.4);
+      pen.fillEllipse(px, py, rx * 0.7, ry * 0.2, palette.ink);
       highlightDot(pen, px - rx * 0.15, py - ry * 0.22, rx, highlight, palette.sclera);
       return;
     case "sleepy":
     case "pupil": {
-      pen.fillEllipse(x, y, rx, ry, palette.sclera);
-      pen.strokeEllipse(x, y, rx, ry, pen.style.thickness * 0.72);
-      const irisR = Math.min(rx, ry) * (style === "sleepy" ? 0.55 : 0.62);
+      const irisR = Math.min(rx, ry) * (style === "sleepy" ? 0.62 : 0.72);
       if (style === "pupil") {
         pen.fillEllipse(px, py, irisR, irisR, palette.iris);
       }
-      const prx = irisR * 0.55;
-      const pry = irisR * 0.62;
-      pen.fillEllipse(px, py, prx, pry, palette.ink);
+      pen.fillEllipse(px, py, irisR * 0.62, irisR * 0.7, palette.ink);
       highlightDot(pen, px, py, rx, highlight, palette.sclera);
       return;
     }
@@ -219,7 +229,8 @@ export function drawEyes(
     const y = p.y + (p.ry - ry) * 0.35;
 
     if (blink > 0.88) {
-      pen.line({ x: p.x - p.rx, y: p.y }, { x: p.x + p.rx, y: p.y + 1 }, pen.style.thickness * 1.05);
+      drawSocket(pen, p.x, p.y, p.rx, p.ry, creature.palette.ink);
+      pen.line({ x: p.x - p.rx, y: p.y }, { x: p.x + p.rx, y: p.y + 1 }, pen.style.thickness * 1.15);
       continue;
     }
 
@@ -228,7 +239,7 @@ export function drawEyes(
     if (p.eye.bags) drawBags(pen, p.x, y, p.rx, ry);
   }
 
-  if (style !== "cross") drawBrows(pen, creature, placed);
+  drawBrows(pen, creature, placed);
   return placed;
 }
 
@@ -242,13 +253,13 @@ export function eyeBounds(placed: { x: number; y: number; rx: number; ry: number
     maxX = -Infinity,
     maxY = -Infinity;
   for (const p of placed) {
-    minX = Math.min(minX, p.x - p.rx);
-    maxX = Math.max(maxX, p.x + p.rx);
-    minY = Math.min(minY, p.y - p.ry * 1.6);
-    maxY = Math.max(maxY, p.y + p.ry * 1.4);
+    minX = Math.min(minX, p.x - p.rx * 1.05);
+    maxX = Math.max(maxX, p.x + p.rx * 1.05);
+    minY = Math.min(minY, p.y - p.ry * 1.35);
+    maxY = Math.max(maxY, p.y + p.ry * 0.95);
   }
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
-  const s = Math.max(maxX - minX, maxY - minY) * 1.45;
+  const s = Math.max(maxX - minX, maxY - minY) * 1.22;
   return { cx, cy, s };
 }

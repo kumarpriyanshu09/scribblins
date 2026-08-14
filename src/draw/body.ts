@@ -40,16 +40,26 @@ export function drawShadow(pen: InkPen, anchors: Anchors, creature: Creature) {
 
 export function drawLegs(pen: InkPen, creature: Creature, anchors: Anchors) {
   const { palette } = creature;
+  const stubby = creature.body.type === "blob" || creature.body.type === "squat";
   for (let i = 0; i < 2; i++) {
     const hip = anchors.hips[i]!;
-    const foot = anchors.feet[i]!;
-    const knee: Point = {
-      x: hip.x * 0.45 + foot.x * 0.55 + (i === 0 ? -4 : 4),
-      y: hip.y * 0.4 + foot.y * 0.6,
-    };
-    pen.curve(hip, knee, foot, creature.ink.thickness * 0.95);
-    pen.fillEllipse(foot.x, foot.y, 9.5, 5.5, palette.fill);
-    pen.strokeEllipse(foot.x, foot.y, 9.5, 5.5, creature.ink.thickness * 0.7);
+    const foot = stubby
+      ? {
+          x: anchors.bodyCenter.x + (i === 0 ? -1 : 1) * anchors.bodyRadiusX * 0.32,
+          y: anchors.bodyCenter.y + anchors.bodyRadiusY * 0.88,
+        }
+      : anchors.feet[i]!;
+    if (!stubby) {
+      const knee: Point = {
+        x: hip.x * 0.45 + foot.x * 0.55 + (i === 0 ? -4 : 4),
+        y: hip.y * 0.4 + foot.y * 0.6,
+      };
+      pen.curve(hip, knee, foot, creature.ink.thickness * 0.95);
+    }
+    const fw = stubby ? 11 : 9.5;
+    const fh = stubby ? 6 : 5.5;
+    pen.fillEllipse(foot.x, foot.y, fw, fh, palette.fill);
+    pen.strokeEllipse(foot.x, foot.y, fw, fh, creature.ink.thickness * 0.7);
   }
 }
 
@@ -105,7 +115,7 @@ export function drawBody(pen: InkPen, creature: Creature, anchors: Anchors, anim
     pen.fillBlob(pts, creature.palette.fill);
   }
   if (creature.ink.hatch) {
-    pen.hatchBlob(pts, creature.palette.fillShadow, 6.2, 0.75);
+    pen.hatchBlob(pts, creature.palette.fillShadow);
   }
   pen.strokeBlob(pts);
   return pts;
@@ -119,7 +129,7 @@ export function drawHead(pen: InkPen, creature: Creature, anchors: Anchors): Poi
     pen.fillBlob(pts, creature.palette.fill);
   }
   if (creature.ink.hatch) {
-    pen.hatchBlob(pts, creature.palette.fillShadow, 6.8, 0.85);
+    pen.hatchBlob(pts, creature.palette.fillShadow);
   }
   pen.strokeBlob(pts);
   return pts;
