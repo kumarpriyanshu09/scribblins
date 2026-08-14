@@ -3,17 +3,17 @@ import type { InkPen } from "../ink.ts";
 import type { Frame } from "./layout.ts";
 import type { Anchors, Creature, MouthStyle, Point } from "../types.ts";
 
-function mouthAnchor(creature: Creature, anchors: Anchors, frame: Frame): Point {
+function mouthAnchor(creature: Creature, anchors: Anchors): Point {
   return {
     x: anchors.headCenter.x,
-    y: anchors.headCenter.y + creature.face.mouth.y * frame.h,
+    y: anchors.headCenter.y + creature.face.mouth.y * anchors.headRadiusY * 2,
   };
 }
 
-export function drawBlush(pen: InkPen, creature: Creature, anchors: Anchors, frame: Frame) {
+export function drawBlush(pen: InkPen, creature: Creature, anchors: Anchors, _frame: Frame) {
   if (creature.face.blush <= 0) return;
   const r = anchors.headRadiusX * 0.16 * (0.7 + creature.face.blush);
-  const y = anchors.headCenter.y + creature.face.mouth.y * frame.h * 0.35;
+  const y = anchors.headCenter.y + creature.face.mouth.y * anchors.headRadiusY * 0.7;
   const dx = anchors.headRadiusX * 0.52;
   pen.ctx.save();
   pen.ctx.globalAlpha *= 0.35;
@@ -22,10 +22,10 @@ export function drawBlush(pen: InkPen, creature: Creature, anchors: Anchors, fra
   pen.ctx.restore();
 }
 
-export function drawNose(pen: InkPen, creature: Creature, anchors: Anchors, frame: Frame) {
+export function drawNose(pen: InkPen, creature: Creature, anchors: Anchors, _frame: Frame) {
   const n = creature.face.nose;
   const x = anchors.headCenter.x;
-  const y = anchors.headCenter.y + n.y * frame.h;
+  const y = anchors.headCenter.y + n.y * anchors.headRadiusY * 2;
   switch (n.style) {
     case "none":
       return;
@@ -44,10 +44,10 @@ export function drawNose(pen: InkPen, creature: Creature, anchors: Anchors, fram
   }
 }
 
-export function drawMouth(pen: InkPen, creature: Creature, anchors: Anchors, frame: Frame) {
+export function drawMouth(pen: InkPen, creature: Creature, anchors: Anchors, _frame: Frame) {
   const m = creature.face.mouth;
-  const o = mouthAnchor(creature, anchors, frame);
-  const w = m.width * frame.w;
+  const o = mouthAnchor(creature, anchors);
+  const w = m.width * anchors.headRadiusX * 2;
   const style: MouthStyle = m.style;
   switch (style) {
     case "none":

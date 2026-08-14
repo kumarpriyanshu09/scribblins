@@ -135,9 +135,11 @@ function tick() {
 
 void document.fonts.ready.then(() => {
   hatchPage(cab, parseSeed(seedInput.value));
+  juryEl.hidden = view !== "jury";
   if (view === "jury") renderJury(juryEl, parseSeed(seedInput.value));
 });
 
 hatchPage(cab, parseSeed(seedInput.value));
+juryEl.hidden = view !== "jury";
 if (view === "jury") renderJury(juryEl, parseSeed(seedInput.value));
 tick();

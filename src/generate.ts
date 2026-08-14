@@ -240,29 +240,26 @@ export function generateEyes(rng: Rng, head: Head): Eyes {
     ["cross", 0.04],
   ]);
 
+  // Offsets are fractions of head size (center = 0). Kept small so pairs sit inside the skull.
   const baseRx =
-    count === 1
-      ? head.width * range(rng, 0.16, 0.24)
-      : count === 3
-        ? head.width * range(rng, 0.07, 0.11)
-        : head.width * range(rng, 0.1, 0.155);
-  const aspect = style === "sleepy" ? range(rng, 0.45, 0.7) : range(rng, 0.72, 1.05);
-  const closeSet = range(rng, 0.72, 1.18);
-  const featureY = range(rng, 0.02, 0.12);
+    count === 1 ? range(rng, 0.16, 0.24) : count === 3 ? range(rng, 0.08, 0.12) : range(rng, 0.11, 0.16);
+  const aspect = style === "sleepy" ? range(rng, 0.48, 0.72) : range(rng, 0.78, 1.02);
+  const closeSet = range(rng, 0.82, 1.12);
+  const eyeLine = range(rng, -0.1, 0.04) + head.tilt * 0.04;
 
   const list: Eye[] = [];
   if (count === 1) {
-    list.push(makeEye(rng, 0, featureY, baseRx, aspect, style));
+    list.push(makeEye(rng, 0, eyeLine, baseRx, aspect, style));
   } else if (count === 2) {
-    const span = head.width * 0.22 * closeSet;
+    const span = range(rng, 0.2, 0.28) * closeSet;
     const yOff = range(rng, -0.012, 0.012);
-    list.push(makeEye(rng, -span, featureY + yOff, baseRx * range(rng, 0.94, 1.0), aspect, style));
-    list.push(makeEye(rng, span, featureY - yOff, baseRx * range(rng, 0.96, 1.06), aspect, style));
+    list.push(makeEye(rng, -span, eyeLine + yOff, baseRx * range(rng, 0.94, 1.0), aspect, style));
+    list.push(makeEye(rng, span, eyeLine - yOff, baseRx * range(rng, 0.96, 1.05), aspect, style));
   } else {
-    const span = head.width * 0.2 * closeSet;
-    list.push(makeEye(rng, -span, featureY + 0.02, baseRx, aspect, style));
-    list.push(makeEye(rng, span, featureY + 0.018, baseRx * range(rng, 0.95, 1.05), aspect, style));
-    list.push(makeEye(rng, range(rng, -0.02, 0.02), featureY - head.height * 0.16, baseRx * 0.92, aspect, style));
+    const span = range(rng, 0.18, 0.24) * closeSet;
+    list.push(makeEye(rng, -span, eyeLine + 0.04, baseRx, aspect, style));
+    list.push(makeEye(rng, span, eyeLine + 0.038, baseRx * range(rng, 0.95, 1.05), aspect, style));
+    list.push(makeEye(rng, range(rng, -0.03, 0.03), eyeLine - 0.22, baseRx * 0.9, aspect, style));
   }
 
   return {
@@ -297,7 +294,7 @@ function makeEye(
   };
 }
 
-function generateMouth(rng: Rng, head: Head): Mouth {
+function generateMouth(rng: Rng, eyes: Eyes): Mouth {
   const style = weighted<MouthStyle>(rng, [
     ["smile", 0.22],
     ["line", 0.18],
@@ -309,34 +306,37 @@ function generateMouth(rng: Rng, head: Head): Mouth {
     ["fangs", 0.07],
     ["none", 0.05],
   ]);
+  const lowest = Math.max(...eyes.list.map((e) => e.y + e.ry));
   return {
     style,
-    y: head.height * range(rng, 0.16, 0.28),
-    width: head.width * range(rng, 0.12, 0.28),
+    y: lowest + range(rng, 0.1, 0.2),
+    width: range(rng, 0.16, 0.32),
     open: style === "o" || style === "fangs" ? range(rng, 0.35, 0.8) : range(rng, 0.05, 0.25),
   };
 }
 
-function generateNose(rng: Rng): Nose {
+function generateNose(rng: Rng, eyes: Eyes, mouth: Mouth): Nose {
   const style = weighted<Nose["style"]>(rng, [
     ["none", 0.42],
     ["tick", 0.28],
     ["dot", 0.18],
     ["l", 0.12],
   ]);
-  return { style, y: range(rng, 0.04, 0.1) };
+  const eyeY = eyes.list.reduce((s, e) => s + e.y, 0) / Math.max(1, eyes.list.length);
+  return { style, y: eyeY * 0.35 + mouth.y * 0.65 };
 }
 
 export function generateFace(rng: Rng, head: Head): Face {
   const eyes = generateEyes(rng, head);
-  const mouth = generateMouth(rng, head);
-  const nose = generateNose(rng);
+  const mouth = generateMouth(rng, eyes);
+  const nose = generateNose(rng, eyes, mouth);
+  const lowestEye = Math.max(...eyes.list.map((e) => e.y + e.ry));
   return {
     eyes,
     mouth,
     nose,
     blush: chance(rng, 0.55) ? range(rng, 0.12, 0.4) : 0,
-    featureY: range(rng, -0.02, 0.06),
+    featureY: (lowestEye + mouth.y) * 0.5,
   };
 }
 

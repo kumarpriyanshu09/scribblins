@@ -33,7 +33,7 @@ export function layoutAnchors(creature: Creature, anim: AnimState, frame: Frame)
   switch (body.type) {
     case "blob":
       bodyCy = frame.ground - bh * 0.46;
-      headCy = bodyCy - bh * 0.12 - anim.headBob * 4;
+      headCy = bodyCy - bh * 0.04 - anim.headBob * 4;
       break;
     case "pear":
       bodyCy = frame.ground - bh * 0.5;

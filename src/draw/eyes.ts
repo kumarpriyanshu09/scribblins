@@ -8,14 +8,17 @@ import type { Anchors, AnimState, Creature, Eye, EyeStyle, Point } from "../type
 export function placedEyes(
   creature: Creature,
   anchors: Anchors,
-  frame: Frame,
+  _frame: Frame,
 ): { eye: Eye; x: number; y: number; rx: number; ry: number }[] {
+  const sx = anchors.headRadiusX * 2;
+  const sy = anchors.headRadiusY * 2;
+  const iso = Math.min(sx, sy);
   return creature.face.eyes.list.map((eye) => ({
     eye,
-    x: anchors.headCenter.x + eye.x * frame.w,
-    y: anchors.headCenter.y + (eye.y + creature.face.featureY) * frame.h,
-    rx: eye.rx * frame.w,
-    ry: eye.ry * frame.h,
+    x: anchors.headCenter.x + eye.x * sx,
+    y: anchors.headCenter.y + eye.y * sy,
+    rx: eye.rx * iso,
+    ry: eye.ry * iso,
   }));
 }
 
