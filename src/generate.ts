@@ -592,10 +592,17 @@ export function generateCreature(seed: number): Creature {
 
 function reconcileCrown(extras: Extras, accessories: Accessory[]) {
   const hat = accessories.find((a): a is Extract<Accessory, { kind: "hat" }> => a.kind === "hat");
-  if (!hat) return;
-  extras.hair.style = "none";
-  extras.antennae.count = 0;
-  if (hat.hat === "top" || hat.hat === "cone" || hat.hat === "beanie") {
+  if (hat) {
+    extras.hair.style = "none";
+    extras.antennae.count = 0;
+    if (hat.hat === "top" || hat.hat === "cone" || hat.hat === "beanie") {
+      extras.horns.style = "none";
+      extras.horns.count = 0;
+    }
+  }
+  const busyHair =
+    extras.hair.style === "spikes" || extras.hair.style === "mohawk" || extras.hair.style === "scribble";
+  if (busyHair && extras.horns.style === "short") {
     extras.horns.style = "none";
     extras.horns.count = 0;
   }

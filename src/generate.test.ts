@@ -16,6 +16,19 @@ describe("generateCreature", () => {
     assert.notDeepEqual(a, b);
   });
 
+  it("hides hair under hats so tags match the picture", () => {
+    let found = false;
+    for (let i = 0; i < 400; i++) {
+      const c = generateCreature(8000 + i);
+      const hat = c.accessories.some((a) => a.kind === "hat");
+      if (!hat) continue;
+      found = true;
+      assert.equal(c.extras.hair.style, "none");
+      assert.equal(c.extras.antennae.count, 0);
+    }
+    assert.equal(found, true);
+  });
+
   it("covers body types across a crowd", () => {
     const types = new Set<string>();
     const eyes = new Set<string>();
