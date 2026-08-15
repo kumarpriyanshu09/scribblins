@@ -1,5 +1,26 @@
 import "./style.css";
-import { createCabinet, hatchPage, pickCreature, reseedIndex, resizeCabinet, updateCabinet, clearInspect } from "./cabinet.ts";
+import {
+  beginPotentialDrag,
+  cancelDrag,
+  clearInspect,
+  createCabinet,
+  cycleFocus,
+  endDrag,
+  focusSlotOfItem,
+  frameItem,
+  hatchPage,
+  itemIndexAtFocus,
+  moveFocusedBy,
+  nudgeCamera,
+  pickCreature,
+  reseedIndex,
+  resetCamera,
+  resizeCabinet,
+  setHover,
+  updateCabinet,
+  updateDrag,
+} from "./cabinet.ts";
+import { cameraNudgeFromKey, isTypingTarget, navDelta, navFromKey, passedDragThreshold } from "./interact.ts";
 import { describeCreature } from "./generate.ts";
 import { parseSeed } from "./rng.ts";
 import { renderJury } from "./jury.ts";
@@ -10,9 +31,14 @@ const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const seedInput = document.querySelector<HTMLInputElement>("#seed-input")!;
 const inspectEl = document.querySelector<HTMLElement>("#inspect")!;
 const juryEl = document.querySelector<HTMLElement>("#jury")!;
+const helpEl = document.querySelector<HTMLElement>("#help")!;
 const inspectName = document.querySelector("#inspect-name")!;
 const inspectSeed = document.querySelector("#inspect-seed")!;
 const inspectTraits = document.querySelector("#inspect-traits")!;
+const hintEl = document.querySelector<HTMLElement>("#hint")!;
+
+const HINT_IDLE =
+  "drag a creature to move it · drag empty wood to look · arrows pick · shift+arrows scoot · wasd look · r reset · ? help";
 
 function readHash(): { seed: string; view: "cabinet" | "jury" } {
   const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -30,8 +56,37 @@ let { seed: seedText, view } = readHash();
 seedInput.value = seedText;
 const cab = createCabinet(canvas, parseSeed(seedText));
 
+const heldLook = new Set<string>();
+let pointerStart: { x: number; y: number; id: number } | null = null;
+
+function ndcFromEvent(e: PointerEvent | MouseEvent): { x: number; y: number } {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    y: -(((e.clientY - rect.top) / rect.height) * 2 - 1),
+  };
+}
+
+function setCursor(kind: "look" | "grab" | "grabbing") {
+  canvas.classList.toggle("is-over-creature", kind === "grab");
+  canvas.classList.toggle("is-grabbing", kind === "grabbing");
+}
+
+function updateHint() {
+  const focused = itemIndexAtFocus(cab);
+  if (focused === null) {
+    hintEl.textContent = HINT_IDLE;
+    canvas.setAttribute("aria-label", "Scribblin cabinet");
+    return;
+  }
+  const c = cab.items[focused]!.creature;
+  hintEl.textContent = `${c.name} · ${HINT_IDLE}`;
+  canvas.setAttribute("aria-label", `Scribblin cabinet, focused on ${c.name}, seed ${c.seed}`);
+}
+
 function showInspect(index: number) {
   cab.inspectIndex = index;
+  focusSlotOfItem(cab, index);
   const c = cab.items[index]!.creature;
   inspectEl.hidden = false;
   inspectName.textContent = c.name;
@@ -39,18 +94,40 @@ function showInspect(index: number) {
   inspectTraits.innerHTML = describeCreature(c)
     .map((t) => `<dt>${t.label}</dt><dd>${t.value}</dd>`)
     .join("");
+  updateHint();
 }
 
 function hideInspect() {
   clearInspect(cab);
   inspectEl.hidden = true;
+  updateHint();
 }
 
 function setView(next: "cabinet" | "jury") {
   view = next;
   writeHash(seedInput.value, view);
   juryEl.hidden = view !== "jury";
-  if (view === "jury") renderJury(juryEl, parseSeed(seedInput.value));
+  if (view === "jury") {
+    hideHelp();
+    renderJury(juryEl, parseSeed(seedInput.value));
+  }
+}
+
+function helpOpen(): boolean {
+  return !helpEl.hidden;
+}
+
+function showHelp() {
+  helpEl.hidden = false;
+}
+
+function hideHelp() {
+  helpEl.hidden = true;
+}
+
+function toggleHelp() {
+  if (helpOpen()) hideHelp();
+  else showHelp();
 }
 
 document.querySelector("#seed-form")!.addEventListener("submit", (e) => {
@@ -102,34 +179,178 @@ document.querySelector("#btn-export")!.addEventListener("click", () => {
   a.click();
 });
 
-canvas.addEventListener("pointerdown", (e) => {
+document.querySelector("#btn-help-close")?.addEventListener("click", hideHelp);
+
+canvas.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (view === "jury" || e.button !== 0) return;
+    const ndc = ndcFromEvent(e);
+    const hit = pickCreature(cab, ndc.x, ndc.y);
+    pointerStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (hit === null) {
+      setHover(cab, null);
+      return;
+    }
+    beginPotentialDrag(cab, hit, ndc.x, ndc.y);
+    focusSlotOfItem(cab, hit);
+    setCursor("grab");
+    canvas.focus({ preventScroll: true });
+  },
+  { capture: true },
+);
+
+canvas.addEventListener("pointermove", (e) => {
   if (view === "jury") return;
-  const rect = canvas.getBoundingClientRect();
-  const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  const y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-  const hit = pickCreature(cab, x, y);
-  if (hit === null) hideInspect();
-  else showInspect(hit);
+  const ndc = ndcFromEvent(e);
+  if (cab.drag && pointerStart) {
+    const grabbing = cab.drag.grabbing || passedDragThreshold(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
+    if (grabbing && !cab.drag.grabbing) {
+      canvas.setPointerCapture(e.pointerId);
+      setCursor("grabbing");
+    }
+    updateDrag(cab, ndc.x, ndc.y, grabbing);
+    return;
+  }
+  const hit = pickCreature(cab, ndc.x, ndc.y);
+  setHover(cab, hit);
+  setCursor(hit === null ? "look" : "grab");
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (view === "jury") return;
+  if (!cab.drag) {
+    pointerStart = null;
+    const ndc = ndcFromEvent(e);
+    if (e.button === 0 && pickCreature(cab, ndc.x, ndc.y) === null) hideInspect();
+    return;
+  }
+  const grabbed = cab.drag.grabbing;
+  const result = endDrag(cab);
+  pointerStart = null;
+  setCursor(cab.hoverIndex === null ? "look" : "grab");
+  if (!result) return;
+  if (grabbed) {
+    if (!inspectEl.hidden) showInspect(result.itemIndex);
+    else updateHint();
+    return;
+  }
+  showInspect(result.itemIndex);
+});
+
+canvas.addEventListener("pointercancel", () => {
+  cancelDrag(cab);
+  pointerStart = null;
+  setCursor("look");
+});
+
+canvas.addEventListener("dblclick", (e) => {
+  if (view === "jury") return;
+  const ndc = ndcFromEvent(e);
+  const hit = pickCreature(cab, ndc.x, ndc.y);
+  if (hit === null) resetCamera(cab);
+  else frameItem(cab, hit);
+});
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+canvas.addEventListener("pointerleave", () => {
+  if (!cab.drag) {
+    setHover(cab, null);
+    setCursor("look");
+  }
 });
 
 window.addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (isTypingTarget(e.target)) return;
+
+  if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+    e.preventDefault();
+    if (view === "jury") return;
+    toggleHelp();
+    return;
+  }
+
   if (e.code === "Space") {
+    if (e.target instanceof HTMLButtonElement) return;
     e.preventDefault();
     document.querySelector<HTMLButtonElement>("#btn-random")!.click();
+    return;
   }
-  if (e.key === "j" || e.key === "J") setView(view === "jury" ? "cabinet" : "jury");
+  if (e.key === "j" || e.key === "J") {
+    setView(view === "jury" ? "cabinet" : "jury");
+    return;
+  }
   if (e.key === "Escape") {
-    if (view === "jury") setView("cabinet");
+    if (helpOpen()) hideHelp();
+    else if (view === "jury") setView("cabinet");
     else hideInspect();
+    return;
   }
+
+  if (view === "jury") return;
+
+  if (e.key === "r" || e.key === "R") {
+    e.preventDefault();
+    resetCamera(cab);
+    return;
+  }
+  if (e.key === "Enter") {
+    const focused = itemIndexAtFocus(cab);
+    if (focused !== null) showInspect(focused);
+    else if (cab.items[0]) {
+      cab.focusSlot = 0;
+      showInspect(itemIndexAtFocus(cab) ?? 0);
+    }
+    return;
+  }
+  if (e.key === "Tab") {
+    e.preventDefault();
+    cycleFocus(cab, e.shiftKey ? -1 : 1);
+    const focused = itemIndexAtFocus(cab);
+    if (focused !== null) showInspect(focused);
+    updateHint();
+    return;
+  }
+
+  const nav = navFromKey(e.key);
+  if (nav) {
+    e.preventDefault();
+    const delta = navDelta(nav);
+    moveFocusedBy(cab, delta.dCol, delta.dRow, e.shiftKey);
+    const focused = itemIndexAtFocus(cab);
+    if (focused !== null && (e.shiftKey || inspectEl.hidden === false)) showInspect(focused);
+    updateHint();
+    return;
+  }
+
+  if (cameraNudgeFromKey(e.key)) {
+    e.preventDefault();
+    heldLook.add(e.key);
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  heldLook.delete(e.key);
+});
+
+window.addEventListener("blur", () => {
+  heldLook.clear();
+  cancelDrag(cab);
+  pointerStart = null;
 });
 
 window.addEventListener("resize", () => resizeCabinet(cab));
 requestAnimationFrame(() => resizeCabinet(cab));
 
 function tick() {
-  if (view === "cabinet") updateCabinet(cab);
+  if (view === "cabinet") {
+    for (const key of heldLook) {
+      const nudge = cameraNudgeFromKey(key);
+      if (nudge) nudgeCamera(cab, nudge.azimuth, nudge.polar, nudge.dolly);
+    }
+    updateCabinet(cab);
+  }
   requestAnimationFrame(tick);
 }
 
@@ -142,4 +363,5 @@ void document.fonts.ready.then(() => {
 hatchPage(cab, parseSeed(seedInput.value));
 juryEl.hidden = view !== "jury";
 if (view === "jury") renderJury(juryEl, parseSeed(seedInput.value));
+updateHint();
 tick();
