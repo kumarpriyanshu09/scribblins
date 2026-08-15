@@ -5,21 +5,60 @@ import { drawCreature, makeCreatureCanvas, CREATURE_W, CREATURE_H } from "./draw
 import { generateCreature } from "./generate.ts";
 import { mixSeed } from "./rng.ts";
 import { drawPaper, drawWood, makeTextureCanvas } from "./paper.ts";
+import {
+  COUNT,
+  ROWS,
+  SHELF,
+  SPRITE_ANCHOR_Y,
+  SPRITE_BASE_SCALE,
+  boardFrontZ,
+  clampToCabinet,
+  creatureStandZ,
+  nearestSlotIndex,
+  neighborSlot,
+  rowOf,
+  shelfBoardY,
+  shelfTopY,
+  slotPose,
+  swapSlotAssignments,
+  wrapNeighborSlot,
+  cycleSlot,
+} from "./shelf.ts";
 import type { Creature } from "./types.ts";
 
-export const COLS = 5;
-export const ROWS = 3;
-export const COUNT = COLS * ROWS;
+export { COLS, COUNT, ROWS } from "./shelf.ts";
+
+const HOME_CAMERA = { x: 0, y: 2.95, z: 9.35 };
+const HOME_TARGET = { x: 0, y: 2.72, z: 0.2 };
+const MIN_POLAR = 0.38;
+const MAX_POLAR = Math.PI * 0.52;
+const MIN_DIST = 4.6;
+const MAX_DIST = 16;
+
+const FIGURE_GEO = new THREE.PlaneGeometry(1, 1);
+FIGURE_GEO.translate(0, 0.5 - SPRITE_ANCHOR_Y, 0);
 
 export type DisplayItem = {
   creature: Creature;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
-  sprite: THREE.Sprite;
+  sprite: THREE.Mesh;
+  shadow: THREE.Mesh;
+  slot: number;
+  bounce: number;
+  squash: number;
   lastBoil: number;
   lastBlink: number;
   lastGlanceKey: number;
+};
+
+export type DragState = {
+  itemIndex: number;
+  fromSlot: number;
+  grabbing: boolean;
+  grabOffset: { x: number; y: number };
+  dropSlot: number;
 };
 
 export type Cabinet = {
@@ -28,9 +67,14 @@ export type Cabinet = {
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   items: DisplayItem[];
+  markers: THREE.Mesh[];
   pageSeed: number;
   clock: THREE.Clock;
   inspectIndex: number | null;
+  hoverIndex: number | null;
+  focusSlot: number | null;
+  drag: DragState | null;
+  pickPlane: THREE.Plane;
 };
 
 function paperTexture(seed: number): THREE.CanvasTexture {
@@ -54,7 +98,37 @@ export function creatureSeedAt(pageSeed: number, index: number): number {
   return mixSeed(pageSeed, Math.imul(index + 1, 2654435761));
 }
 
-function makeItem(seed: number): DisplayItem {
+function makeShadow(): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.36, 22),
+    new THREE.MeshBasicMaterial({
+      color: "#1a1008",
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+function makeMarker(): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.TorusGeometry(0.36, 0.055, 12, 40),
+    new THREE.MeshBasicMaterial({
+      color: "#f3d48a",
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = Math.PI / 2;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+function makeItem(seed: number, slot: number): DisplayItem {
   const creature = generateCreature(seed);
   const canvas = makeCreatureCanvas();
   const ctx = canvas.getContext("2d");
@@ -64,33 +138,108 @@ function makeItem(seed: number): DisplayItem {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  const material = new THREE.SpriteMaterial({
+  const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     depthWrite: false,
+    depthTest: true,
+    side: THREE.DoubleSide,
   });
-  const sprite = new THREE.Sprite(material);
+  const sprite = new THREE.Mesh(FIGURE_GEO, material);
+  sprite.rotation.order = "YZX";
+  sprite.renderOrder = 2;
   const aspect = CREATURE_H / CREATURE_W;
-  sprite.scale.set(1.35, 1.35 * aspect, 1);
+  sprite.scale.set(SPRITE_BASE_SCALE, SPRITE_BASE_SCALE * aspect, 1);
+  const pose = slotPose(slot);
+  sprite.position.set(pose.x, pose.y, pose.z);
+  const shadow = makeShadow();
+  placeContact(shadow, pose.x, slot, 0.28);
   return {
     creature,
     canvas,
     ctx,
     texture,
     sprite,
+    shadow,
+    slot,
+    bounce: 0,
+    squash: 0,
     lastBoil: -1,
     lastBlink: 0,
     lastGlanceKey: -1,
   };
 }
 
-function shelfPosition(index: number): THREE.Vector3 {
-  const col = index % COLS;
-  const row = Math.floor(index / COLS);
-  const x = (col - (COLS - 1) / 2) * 1.55;
-  const y = 0.55 + (ROWS - 1 - row) * 2.15;
-  const z = 0.35;
-  return new THREE.Vector3(x, y, z);
+function figureMat(mesh: THREE.Mesh): THREE.MeshBasicMaterial {
+  const mat = mesh.material;
+  if (mat instanceof THREE.MeshBasicMaterial) return mat;
+  throw new Error("expected MeshBasicMaterial");
+}
+
+function yawTowardCamera(mesh: THREE.Mesh, camera: THREE.Camera) {
+  const dx = camera.position.x - mesh.position.x;
+  const dz = camera.position.z - mesh.position.z;
+  mesh.rotation.y = Math.atan2(dx, dz);
+}
+
+function placeContact(mesh: THREE.Mesh, x: number, slot: number, opacity: number) {
+  const row = rowOf(slot);
+  mesh.position.set(x, shelfTopY(row) + 0.014, creatureStandZ());
+  const mat = mesh.material;
+  if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = opacity;
+}
+
+function addCabinetCarcass(scene: THREE.Scene, paper: THREE.CanvasTexture, wood: THREE.CanvasTexture) {
+  const wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 10),
+    new THREE.MeshStandardMaterial({ map: paper, roughness: 0.92, metalness: 0 }),
+  );
+  wall.position.set(0, 3.4, boardFrontZ() - SHELF.depth - 0.38);
+  scene.add(wall);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 8),
+    new THREE.MeshStandardMaterial({ color: "#2a1c12", roughness: 0.9 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.2;
+  scene.add(floor);
+
+  const runnerMap = paper.clone();
+  runnerMap.repeat.set(1.4, 0.22);
+
+  for (let row = 0; row < ROWS; row++) {
+    const y = shelfBoardY(row);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(SHELF.width, SHELF.thickness, SHELF.depth),
+      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.68, color: "#d7b08a" }),
+    );
+    board.position.set(0, y, SHELF.z);
+    scene.add(board);
+
+    const runner = new THREE.Mesh(
+      new THREE.PlaneGeometry(SHELF.width - 0.35, SHELF.depth - 0.18),
+      new THREE.MeshStandardMaterial({
+        map: runnerMap,
+        roughness: 0.95,
+        metalness: 0,
+        color: "#efe0c4",
+      }),
+    );
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, shelfTopY(row) + 0.004, SHELF.z + 0.02);
+    scene.add(runner);
+  }
+
+  const posts = [-SHELF.postX, SHELF.postX];
+  for (const x of posts) {
+    const post = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 7.2, SHELF.depth),
+      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.7, color: "#c4966c" }),
+    );
+    post.position.set(x, 3.4, SHELF.z);
+    scene.add(post);
+  }
 }
 
 export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabinet {
@@ -103,62 +252,30 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#1c140e");
-  scene.fog = new THREE.Fog("#1c140e", 14, 28);
+  scene.fog = new THREE.Fog("#1c140e", 16, 30);
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
-  camera.position.set(0, 3.4, 9.2);
+  camera.position.set(HOME_CAMERA.x, HOME_CAMERA.y, HOME_CAMERA.z);
 
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(0, 3.1, 0);
+  controls.target.set(HOME_TARGET.x, HOME_TARGET.y, HOME_TARGET.z);
   controls.enableDamping = true;
-  controls.maxPolarAngle = Math.PI * 0.58;
-  controls.minDistance = 5;
-  controls.maxDistance = 16;
+  controls.dampingFactor = 0.08;
+  controls.minPolarAngle = MIN_POLAR;
+  controls.maxPolarAngle = MAX_POLAR;
+  controls.minDistance = MIN_DIST;
+  controls.maxDistance = MAX_DIST;
+  controls.screenSpacePanning = true;
+  controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+  controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
+  controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+  controls.touches.ONE = THREE.TOUCH.ROTATE;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   controls.update();
 
   const paper = paperTexture(mixSeed(pageSeed, 3));
   const wood = woodTexture(mixSeed(pageSeed, 9));
-
-  const wall = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 10),
-    new THREE.MeshStandardMaterial({ map: paper, roughness: 0.92, metalness: 0 }),
-  );
-  wall.position.set(0, 3.4, -0.55);
-  scene.add(wall);
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 8),
-    new THREE.MeshStandardMaterial({ color: "#2a1c12", roughness: 0.9 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.2;
-  scene.add(floor);
-
-  for (let i = 0; i < ROWS; i++) {
-    const y = 0.15 + (ROWS - 1 - i) * 2.15;
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(12.4, 0.14, 1.4),
-      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.7 }),
-    );
-    board.position.set(0, y, 0.2);
-    scene.add(board);
-    const lip = new THREE.Mesh(
-      new THREE.BoxGeometry(12.4, 0.28, 0.08),
-      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.7 }),
-    );
-    lip.position.set(0, y + 0.12, 0.86);
-    scene.add(lip);
-  }
-
-  const posts = [-6.1, 6.1];
-  for (const x of posts) {
-    const post = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 7.2, 1.4),
-      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.7 }),
-    );
-    post.position.set(x, 3.4, 0.2);
-    scene.add(post);
-  }
+  addCabinetCarcass(scene, paper, wood);
 
   scene.add(new THREE.AmbientLight("#f0e2c4", 0.72));
   const key = new THREE.DirectionalLight("#fff4dc", 1.35);
@@ -172,9 +289,16 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
   scene.add(bulb);
 
   const items: DisplayItem[] = [];
+  const markers: THREE.Mesh[] = [];
   for (let i = 0; i < COUNT; i++) {
-    const item = makeItem(creatureSeedAt(pageSeed, i));
-    item.sprite.position.copy(shelfPosition(i));
+    const marker = makeMarker();
+    const pose = slotPose(i);
+    marker.position.set(pose.x, pose.y + 0.016, creatureStandZ());
+    scene.add(marker);
+    markers.push(marker);
+
+    const item = makeItem(creatureSeedAt(pageSeed, i), i);
+    scene.add(item.shadow);
     scene.add(item.sprite);
     items.push(item);
   }
@@ -185,9 +309,14 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
     camera,
     controls,
     items,
+    markers,
     pageSeed,
     clock: new THREE.Clock(),
     inspectIndex: null,
+    hoverIndex: null,
+    focusSlot: null,
+    drag: null,
+    pickPlane: new THREE.Plane(new THREE.Vector3(0, 0, 1), -creatureStandZ()),
   };
   resizeCabinet(cab);
   return cab;
@@ -195,10 +324,19 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
 
 export function hatchPage(cab: Cabinet, pageSeed: number) {
   cab.pageSeed = pageSeed;
+  cab.drag = null;
+  cab.hoverIndex = null;
+  cab.focusSlot = null;
+  cab.inspectIndex = null;
   for (let i = 0; i < cab.items.length; i++) {
     const item = cab.items[i]!;
+    item.slot = i;
     item.creature = generateCreature(creatureSeedAt(pageSeed, i));
     item.lastBoil = -1;
+    item.bounce = 0.08;
+    item.squash = 0.06;
+    const pose = slotPose(i);
+    item.sprite.position.set(pose.x, pose.y, pose.z);
     redrawItem(item, 0);
   }
 }
@@ -208,6 +346,8 @@ export function reseedIndex(cab: Cabinet, index: number, seed: number) {
   if (!item) return;
   item.creature = generateCreature(seed >>> 0);
   item.lastBoil = -1;
+  item.bounce = 0.1;
+  item.squash = 0.08;
   redrawItem(item, cab.clock.elapsedTime);
 }
 
@@ -220,17 +360,219 @@ export function redrawItem(item: DisplayItem, time: number) {
   item.lastGlanceKey = Math.round(anim.glanceX * 8) + Math.round(anim.glanceY * 8) * 10;
 }
 
+function itemAtSlot(cab: Cabinet, slot: number): number {
+  return cab.items.findIndex((item) => item.slot === slot);
+}
+
+export function pointerOnCabinet(cab: Cabinet, ndcX: number, ndcY: number): THREE.Vector3 | null {
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), cab.camera);
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(cab.pickPlane, hit)) return null;
+  const clamped = clampToCabinet(hit.x, hit.y);
+  hit.x = clamped.x;
+  hit.y = clamped.y;
+  hit.z = creatureStandZ();
+  return hit;
+}
+
+export function pickCreature(cab: Cabinet, ndcX: number, ndcY: number): number | null {
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), cab.camera);
+  const hits = ray.intersectObjects(cab.items.map((i) => i.sprite));
+  if (!hits[0]) return null;
+  const mouse = new THREE.Vector2(ndcX, ndcY);
+  const projected = new THREE.Vector3();
+  let best = hits[0]!;
+  let bestD = Infinity;
+  for (const hit of hits) {
+    projected.copy(hit.object.position).project(cab.camera);
+    const dx = projected.x - mouse.x;
+    const dy = projected.y - mouse.y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = hit;
+    }
+  }
+  const index = cab.items.findIndex((i) => i.sprite === best.object);
+  return index >= 0 ? index : null;
+}
+
+export function beginPotentialDrag(cab: Cabinet, itemIndex: number, ndcX: number, ndcY: number) {
+  const item = cab.items[itemIndex];
+  if (!item) return;
+  const hit = pointerOnCabinet(cab, ndcX, ndcY);
+  cab.drag = {
+    itemIndex,
+    fromSlot: item.slot,
+    grabbing: false,
+    grabOffset: hit
+      ? { x: hit.x - item.sprite.position.x, y: hit.y - item.sprite.position.y }
+      : { x: 0, y: 0 },
+    dropSlot: item.slot,
+  };
+  cab.controls.enabled = false;
+}
+
+export function updateDrag(cab: Cabinet, ndcX: number, ndcY: number, grabbing: boolean) {
+  if (!cab.drag) return;
+  cab.drag.grabbing = grabbing;
+  if (!grabbing) return;
+  const hit = pointerOnCabinet(cab, ndcX, ndcY);
+  if (!hit) return;
+  const item = cab.items[cab.drag.itemIndex];
+  if (!item) return;
+  item.sprite.position.x = hit.x - cab.drag.grabOffset.x;
+  item.sprite.position.y = hit.y - cab.drag.grabOffset.y + 0.28;
+  item.sprite.position.z = creatureStandZ() + 0.22;
+  cab.drag.dropSlot = nearestSlotIndex(item.sprite.position.x, item.sprite.position.y - 0.28);
+}
+
+export function endDrag(cab: Cabinet): { itemIndex: number; slot: number; grabbed: boolean } | null {
+  const drag = cab.drag;
+  cab.drag = null;
+  cab.controls.enabled = true;
+  if (!drag) return null;
+  const item = cab.items[drag.itemIndex];
+  if (!item) return null;
+  if (!drag.grabbing) return { itemIndex: drag.itemIndex, slot: item.slot, grabbed: false };
+  const slots = cab.items.map((it) => it.slot);
+  const next = swapSlotAssignments(slots, drag.itemIndex, drag.dropSlot);
+  for (let i = 0; i < cab.items.length; i++) cab.items[i]!.slot = next[i]!;
+  item.bounce = 0.16;
+  item.squash = 0.12;
+  const swapped = cab.items.find((it, i) => i !== drag.itemIndex && it.slot === drag.fromSlot);
+  if (swapped) {
+    swapped.bounce = 0.1;
+    swapped.squash = 0.07;
+  }
+  cab.focusSlot = item.slot;
+  return { itemIndex: drag.itemIndex, slot: item.slot, grabbed: true };
+}
+
+export function cancelDrag(cab: Cabinet) {
+  if (!cab.drag) return;
+  cab.drag = null;
+  cab.controls.enabled = true;
+}
+
+export function moveFocusedBy(cab: Cabinet, dCol: number, dRow: number, swap: boolean): number | null {
+  if (cab.focusSlot === null) {
+    cab.focusSlot = 0;
+    if (!swap) return 0;
+  }
+  const from = cab.focusSlot;
+  const target = swap ? neighborSlot(from, dCol, dRow) : wrapNeighborSlot(from, dCol, dRow);
+  if (target === null) return cab.focusSlot;
+  if (!swap) {
+    cab.focusSlot = target;
+    return target;
+  }
+  const itemIndex = itemAtSlot(cab, from);
+  if (itemIndex < 0) {
+    cab.focusSlot = target;
+    return target;
+  }
+  const slots = cab.items.map((it) => it.slot);
+  const next = swapSlotAssignments(slots, itemIndex, target);
+  for (let i = 0; i < cab.items.length; i++) cab.items[i]!.slot = next[i]!;
+  cab.items[itemIndex]!.bounce = 0.12;
+  cab.items[itemIndex]!.squash = 0.08;
+  const occupant = cab.items.find((it, i) => i !== itemIndex && it.slot === from);
+  if (occupant) {
+    occupant.bounce = 0.08;
+    occupant.squash = 0.05;
+  }
+  cab.focusSlot = target;
+  return target;
+}
+
+export function cycleFocus(cab: Cabinet, dir: number): number {
+  cab.focusSlot = cycleSlot(cab.focusSlot, dir);
+  return cab.focusSlot;
+}
+
+export function focusSlotOfItem(cab: Cabinet, itemIndex: number) {
+  const item = cab.items[itemIndex];
+  if (!item) return;
+  cab.focusSlot = item.slot;
+}
+
+export function itemIndexAtFocus(cab: Cabinet): number | null {
+  if (cab.focusSlot === null) return null;
+  const index = itemAtSlot(cab, cab.focusSlot);
+  return index >= 0 ? index : null;
+}
+
+export function resetCamera(cab: Cabinet) {
+  cab.camera.position.set(HOME_CAMERA.x, HOME_CAMERA.y, HOME_CAMERA.z);
+  cab.controls.target.set(HOME_TARGET.x, HOME_TARGET.y, HOME_TARGET.z);
+  cab.controls.update();
+}
+
+export function nudgeCamera(cab: Cabinet, azimuth: number, polar: number, dolly: number) {
+  const offset = new THREE.Vector3().subVectors(cab.camera.position, cab.controls.target);
+  const spherical = new THREE.Spherical().setFromVector3(offset);
+  spherical.theta += azimuth;
+  spherical.phi = THREE.MathUtils.clamp(spherical.phi + polar, MIN_POLAR, MAX_POLAR);
+  const nextRadius = THREE.MathUtils.clamp(spherical.radius * (1 + dolly), MIN_DIST, MAX_DIST);
+  spherical.radius = nextRadius;
+  offset.setFromSpherical(spherical);
+  cab.camera.position.copy(cab.controls.target).add(offset);
+  cab.controls.update();
+}
+
+export function frameItem(cab: Cabinet, index: number) {
+  const item = cab.items[index];
+  if (!item) return;
+  const p = slotPose(item.slot);
+  cab.controls.target.set(p.x, p.y + 0.7, p.z);
+  cab.camera.position.set(p.x, p.y + 1.05, p.z + 4.1);
+  cab.controls.update();
+}
+
 export function updateCabinet(cab: Cabinet) {
   const time = cab.clock.getElapsedTime();
   cab.controls.update();
+  const dragging = cab.drag?.grabbing ? cab.drag.itemIndex : null;
+  const dropSlot = cab.drag?.grabbing ? cab.drag.dropSlot : null;
+
   for (let i = 0; i < cab.items.length; i++) {
     const item = cab.items[i]!;
     const anim = getAnimState(item.creature, time);
-    const scale = spriteBreathScale(item.creature, anim);
+    const breath = spriteBreathScale(item.creature, anim);
     const aspect = CREATURE_H / CREATURE_W;
-    const base = cab.inspectIndex === i ? 1.7 : 1.35;
-    item.sprite.scale.set(base * scale.x, base * aspect * scale.y, 1);
-    item.sprite.material.rotation = anim.sway * 0.35;
+    const selected = cab.inspectIndex === i || (cab.focusSlot !== null && item.slot === cab.focusSlot);
+    const hovered = cab.hoverIndex === i;
+    const lifted = dragging === i;
+    let base = SPRITE_BASE_SCALE;
+    if (lifted) base = SPRITE_BASE_SCALE * 1.12;
+    else if (cab.inspectIndex === i) base = SPRITE_BASE_SCALE * 1.1;
+    else if (hovered || selected) base = SPRITE_BASE_SCALE * 1.04;
+    const squash = item.squash;
+    item.sprite.scale.set(base * breath.x * (1 + squash * 0.45), base * aspect * breath.y * (1 - squash), 1);
+    yawTowardCamera(item.sprite, cab.camera);
+    item.sprite.rotation.z = anim.sway * 0.35;
+    figureMat(item.sprite).color.set(lifted ? "#fff6e8" : hovered ? "#fff1dc" : "#ffffff");
+    item.squash *= 0.78;
+    if (item.squash < 0.002) item.squash = 0;
+
+    if (dragging !== i) {
+      const home = slotPose(item.slot);
+      item.sprite.position.x += (home.x - item.sprite.position.x) * 0.2;
+      item.sprite.position.z += (home.z - item.sprite.position.z) * 0.2;
+      const y = home.y + item.bounce;
+      item.sprite.position.y += (y - item.sprite.position.y) * 0.24;
+      item.bounce *= 0.8;
+      if (Math.abs(item.bounce) < 0.001) item.bounce = 0;
+    }
+
+    const shadowSlot = dragging === i ? (dropSlot ?? item.slot) : item.slot;
+    const shadowOpacity = lifted ? 0.16 : 0.3;
+    placeContact(item.shadow, item.sprite.position.x, shadowSlot, shadowOpacity);
+    item.shadow.scale.setScalar(lifted ? 1.15 : 1);
+
     const glanceKey = Math.round(anim.glanceX * 8) + Math.round(anim.glanceY * 8) * 10;
     const should =
       anim.boilFrame !== item.lastBoil ||
@@ -238,11 +580,31 @@ export function updateCabinet(cab: Cabinet) {
       glanceKey !== item.lastGlanceKey;
     if (should) redrawItem(item, time);
   }
-  if (cab.inspectIndex !== null) {
-    const target = cab.items[cab.inspectIndex]!.sprite.position;
-    cab.camera.position.lerp(new THREE.Vector3(target.x, target.y + 0.4, target.z + 3.2), 0.06);
-    cab.controls.target.lerp(new THREE.Vector3(target.x, target.y + 0.3, target.z), 0.08);
+
+  for (let s = 0; s < cab.markers.length; s++) {
+    const marker = cab.markers[s]!;
+    const mat = marker.material;
+    if (!(mat instanceof THREE.MeshBasicMaterial)) continue;
+    const isDrop = dropSlot === s;
+    const isFocus = cab.focusSlot === s;
+    const hoverItem = cab.hoverIndex !== null ? cab.items[cab.hoverIndex] : null;
+    const isHover = hoverItem?.slot === s;
+    if (isDrop) {
+      mat.opacity = 1;
+      marker.scale.setScalar(1.12);
+    } else if (isFocus) {
+      mat.opacity = 0.95;
+      marker.scale.setScalar(1.08);
+    } else if (isHover) {
+      mat.opacity = 0.62;
+      marker.scale.setScalar(1.04);
+    } else {
+      mat.opacity = 0.28;
+      marker.scale.setScalar(1);
+    }
+    mat.color.set(isDrop ? "#fff1b8" : isFocus ? "#ffd978" : "#e2c07a");
   }
+
   cab.renderer.render(cab.scene, cab.camera);
 }
 
@@ -255,15 +617,10 @@ export function resizeCabinet(cab: Cabinet) {
   cab.renderer.setSize(w, h, false);
 }
 
-export function pickCreature(cab: Cabinet, ndcX: number, ndcY: number): number | null {
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), cab.camera);
-  const hits = ray.intersectObjects(cab.items.map((i) => i.sprite));
-  if (!hits[0]) return null;
-  return cab.items.findIndex((i) => i.sprite === hits[0]!.object);
-}
-
 export function clearInspect(cab: Cabinet) {
   cab.inspectIndex = null;
-  cab.controls.target.set(0, 3.1, 0);
+}
+
+export function setHover(cab: Cabinet, index: number | null) {
+  cab.hoverIndex = index;
 }

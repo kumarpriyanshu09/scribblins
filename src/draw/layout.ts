@@ -1,6 +1,10 @@
 import { assertNever } from "../never.ts";
 import type { Anchors, AnimState, Creature, Point } from "../types.ts";
 
+/** Drawn feet sit this far down the creature canvas (0 = top). */
+export const GROUND_Y_RATIO = 0.875;
+export const LABEL_Y_RATIO = 0.86;
+
 export type Frame = {
   w: number;
   h: number;
@@ -9,7 +13,7 @@ export type Frame = {
 };
 
 export function frameOf(w: number, h: number): Frame {
-  return { w, h, cx: w / 2, ground: h * 0.875 };
+  return { w, h, cx: w / 2, ground: h * GROUND_Y_RATIO };
 }
 
 function rot(p: Point, origin: Point, a: number): Point {

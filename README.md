@@ -12,7 +12,16 @@ npm test
 npm run dev
 ```
 
-Open the URL Vite prints. Drag to look around, click a creature, press **space** for a new menagerie, **j** for the jury board (full / face / eyes crops).
+Open the URL Vite prints.
+
+## Looking around
+
+- **Drag a creature** to pick it up; drop it on another cubby to swap
+- **Drag empty wood** to orbit the cabinet; right-drag or two-finger to pan; scroll to zoom
+- **Arrows** move the gold ring; **shift+arrows** scoot that creature into a neighbor cubby
+- **Tab** cycles, **WASD** looks, **+/-** zoom, **R** resets the view
+- **Click** a creature to inspect; **double-click** leans in; empty double-click resets
+- **Space** hatches a new menagerie, **J** opens the jury board, **?** shows the full map
 
 Share a page with `#s=your-seed`. Jury view: `#s=your-seed&view=jury`.
 
@@ -23,4 +32,6 @@ Share a page with `#s=your-seed`. Jury view: `#s=your-seed&view=jury`.
 - `src/ink.ts` — subdivided wobbly strokes, watercolor fills, hatches
 - `src/draw/eyes.ts` — isolated eye drawer (iterate without touching the body)
 - `src/animate.ts` — deterministic clocks from time + seed (no frame-rate RNG)
-- `src/cabinet.ts` — Three.js sprites + CanvasTexture, redraw on boil/blink/glance
+- `src/shelf.ts` — cubby math: feet on the tray, nearest slot, swaps
+- `src/cabinet.ts` — Three.js sprites + CanvasTexture, standing on shelves
+- `src/interact.ts` — pointer threshold and keyboard map

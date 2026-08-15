@@ -1,7 +1,7 @@
 import { mixSeed, mulberry32 } from "../rng.ts";
 import { InkPen } from "../ink.ts";
 import type { AnimState, Creature, DrawOptions } from "../types.ts";
-import { frameOf, layoutAnchors, type Frame } from "./layout.ts";
+import { frameOf, layoutAnchors, LABEL_Y_RATIO, type Frame } from "./layout.ts";
 import { drawArms, drawBody, drawHead, drawLegs, drawNeck, drawShadow } from "./body.ts";
 import { drawEyes, eyeBounds, placedEyes } from "./eyes.ts";
 import { drawBlush, drawMouth, drawNose } from "./face.ts";
@@ -95,11 +95,20 @@ export function drawCreature(
   if (options.showLabel && options.crop === "full") {
     ctx.restore();
     ctx.save();
-    ctx.fillStyle = creature.palette.ink;
-    ctx.globalAlpha = 0.72;
-    ctx.font = `${Math.round(h * 0.055)}px Caveat, cursive`;
+    const label = `${creature.name}  ·  ${creature.seed}`;
+    const fontSize = Math.round(h * 0.055);
+    ctx.font = `${fontSize}px Caveat, cursive`;
     ctx.textAlign = "center";
-    ctx.fillText(`${creature.name}  ·  ${creature.seed}`, w / 2, h * 0.965);
+    ctx.textBaseline = "middle";
+    const y = h * LABEL_Y_RATIO;
+    const tw = ctx.measureText(label).width;
+    const padX = 10;
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = "#ead9b6";
+    ctx.fillRect(w / 2 - tw / 2 - padX, y - fontSize * 0.62, tw + padX * 2, fontSize * 1.12);
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = creature.palette.ink;
+    ctx.fillText(label, w / 2, y);
   }
 
   ctx.restore();

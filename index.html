@@ -13,7 +13,12 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="scene"></canvas>
+      <canvas
+        id="scene"
+        tabindex="0"
+        role="application"
+        aria-label="Scribblin cabinet"
+      ></canvas>
       <header class="chrome">
         <div class="brand">
           <h1>Scribblins</h1>
@@ -38,10 +43,77 @@
           <button type="button" id="btn-export">export png</button>
           <button type="button" id="btn-close">close</button>
         </div>
+        <p class="inspect-tip">drag to another cubby to swap · double-click to lean in</p>
       </aside>
       <div id="jury" class="jury" hidden></div>
-      <footer class="hint">
-        drag to look · click a creature · space for a new menagerie · j for jury
+      <div id="help" class="help" hidden>
+        <div class="help-card">
+          <h2>How to wander</h2>
+          <table>
+            <tbody>
+              <tr>
+                <th>Drag a creature</th>
+                <td>Pick it up and drop it on another cubby to swap</td>
+              </tr>
+              <tr>
+                <th>Drag empty wood</th>
+                <td>Look around the cabinet</td>
+              </tr>
+              <tr>
+                <th>Right-drag / two-finger</th>
+                <td>Pan the view</td>
+              </tr>
+              <tr>
+                <th>Scroll</th>
+                <td>Zoom</td>
+              </tr>
+              <tr>
+                <th>Arrows</th>
+                <td>Move the gold ring between cubbies</td>
+              </tr>
+              <tr>
+                <th>Shift + arrows</th>
+                <td>Scoot the focused creature into a neighbor cubby</td>
+              </tr>
+              <tr>
+                <th>Tab / Shift+Tab</th>
+                <td>Cycle every beast</td>
+              </tr>
+              <tr>
+                <th>WASD</th>
+                <td>Look around without the mouse</td>
+              </tr>
+              <tr>
+                <th>+ / −</th>
+                <td>Zoom</td>
+              </tr>
+              <tr>
+                <th>R</th>
+                <td>Reset the view</td>
+              </tr>
+              <tr>
+                <th>Enter</th>
+                <td>Inspect the focused creature</td>
+              </tr>
+              <tr>
+                <th>Double-click</th>
+                <td>Lean in; empty double-click resets</td>
+              </tr>
+              <tr>
+                <th>Space</th>
+                <td>Hatch another page</td>
+              </tr>
+              <tr>
+                <th>J / Esc</th>
+                <td>Jury board / back</td>
+              </tr>
+            </tbody>
+          </table>
+          <button type="button" id="btn-help-close">got it</button>
+        </div>
+      </div>
+      <footer class="hint" id="hint">
+        drag a creature to move it · drag empty wood to look · arrows pick · ? help
       </footer>
     </div>
     <span class="font-probe" aria-hidden="true">0123456789 Scribblins</span>
