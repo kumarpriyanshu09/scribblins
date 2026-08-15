@@ -50,9 +50,9 @@ export function boardFrontZ(): number {
   return SHELF.z + SHELF.depth / 2;
 }
 
-/** Stand on the runner, just behind the front edge of the plank. */
+/** Stand on the runner, near the front edge of the plank. */
 export function creatureStandZ(): number {
-  return boardFrontZ() - 0.16;
+  return boardFrontZ() - 0.05;
 }
 
 export function slotX(col: number): number {

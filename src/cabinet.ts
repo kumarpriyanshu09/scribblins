@@ -115,16 +115,15 @@ function makeShadow(): THREE.Mesh {
 
 function makeMarker(): THREE.Mesh {
   const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.2, 0.38, 36),
+    new THREE.TorusGeometry(0.36, 0.055, 12, 40),
     new THREE.MeshBasicMaterial({
-      color: "#e8c888",
+      color: "#f3d48a",
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.4,
       depthWrite: false,
-      side: THREE.DoubleSide,
     }),
   );
-  mesh.rotation.x = -Math.PI / 2;
+  mesh.rotation.x = Math.PI / 2;
   mesh.renderOrder = 1;
   return mesh;
 }
@@ -590,11 +589,20 @@ export function updateCabinet(cab: Cabinet) {
     const isFocus = cab.focusSlot === s;
     const hoverItem = cab.hoverIndex !== null ? cab.items[cab.hoverIndex] : null;
     const isHover = hoverItem?.slot === s;
-    if (isDrop) mat.opacity = 0.92;
-    else if (isFocus) mat.opacity = 0.8;
-    else if (isHover) mat.opacity = 0.5;
-    else mat.opacity = 0.22;
-    mat.color.set(isDrop ? "#ffe7b0" : isFocus ? "#f0d089" : "#d4b07a");
+    if (isDrop) {
+      mat.opacity = 1;
+      marker.scale.setScalar(1.12);
+    } else if (isFocus) {
+      mat.opacity = 0.95;
+      marker.scale.setScalar(1.08);
+    } else if (isHover) {
+      mat.opacity = 0.62;
+      marker.scale.setScalar(1.04);
+    } else {
+      mat.opacity = 0.28;
+      marker.scale.setScalar(1);
+    }
+    mat.color.set(isDrop ? "#fff1b8" : isFocus ? "#ffd978" : "#e2c07a");
   }
 
   cab.renderer.render(cab.scene, cab.camera);

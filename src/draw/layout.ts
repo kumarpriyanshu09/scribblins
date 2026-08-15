@@ -3,7 +3,7 @@ import type { Anchors, AnimState, Creature, Point } from "../types.ts";
 
 /** Drawn feet sit this far down the creature canvas (0 = top). */
 export const GROUND_Y_RATIO = 0.875;
-export const LABEL_Y_RATIO = 0.965;
+export const LABEL_Y_RATIO = 0.86;
 
 export type Frame = {
   w: number;
