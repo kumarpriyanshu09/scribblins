@@ -9,7 +9,7 @@ export const COUNT = COLS * ROWS;
 
 export const SHELF = {
   width: 12.4,
-  thickness: 0.1,
+  thickness: 0.16,
   depth: 1.18,
   z: 0.16,
   y0: 0.34,
@@ -50,9 +50,9 @@ export function boardFrontZ(): number {
   return SHELF.z + SHELF.depth / 2;
 }
 
-/** Stand just in front of the tray so ink is never inside the wood volume. */
+/** Stand on the runner, just behind the front edge of the plank. */
 export function creatureStandZ(): number {
-  return boardFrontZ() + 0.07;
+  return boardFrontZ() - 0.16;
 }
 
 export function slotX(col: number): number {

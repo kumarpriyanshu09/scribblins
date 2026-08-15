@@ -28,19 +28,22 @@ import type { Creature } from "./types.ts";
 
 export { COLS, COUNT, ROWS } from "./shelf.ts";
 
-const HOME_CAMERA = { x: 0, y: 3.25, z: 9.05 };
-const HOME_TARGET = { x: 0, y: 2.85, z: 0.35 };
-const MIN_POLAR = 0.32;
-const MAX_POLAR = Math.PI * 0.56;
+const HOME_CAMERA = { x: 0, y: 2.95, z: 9.35 };
+const HOME_TARGET = { x: 0, y: 2.72, z: 0.2 };
+const MIN_POLAR = 0.38;
+const MAX_POLAR = Math.PI * 0.52;
 const MIN_DIST = 4.6;
 const MAX_DIST = 16;
+
+const FIGURE_GEO = new THREE.PlaneGeometry(1, 1);
+FIGURE_GEO.translate(0, 0.5 - SPRITE_ANCHOR_Y, 0);
 
 export type DisplayItem = {
   creature: Creature;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
-  sprite: THREE.Sprite;
+  sprite: THREE.Mesh;
   shadow: THREE.Mesh;
   slot: number;
   bounce: number;
@@ -112,12 +115,13 @@ function makeShadow(): THREE.Mesh {
 
 function makeMarker(): THREE.Mesh {
   const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(0.4, 28),
+    new THREE.RingGeometry(0.2, 0.38, 36),
     new THREE.MeshBasicMaterial({
-      color: "#c4a574",
+      color: "#e8c888",
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.22,
       depthWrite: false,
+      side: THREE.DoubleSide,
     }),
   );
   mesh.rotation.x = -Math.PI / 2;
@@ -135,14 +139,15 @@ function makeItem(seed: number, slot: number): DisplayItem {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  const material = new THREE.SpriteMaterial({
+  const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     depthWrite: false,
     depthTest: true,
+    side: THREE.DoubleSide,
   });
-  const sprite = new THREE.Sprite(material);
-  sprite.center.set(0.5, SPRITE_ANCHOR_Y);
+  const sprite = new THREE.Mesh(FIGURE_GEO, material);
+  sprite.rotation.order = "YZX";
   sprite.renderOrder = 2;
   const aspect = CREATURE_H / CREATURE_W;
   sprite.scale.set(SPRITE_BASE_SCALE, SPRITE_BASE_SCALE * aspect, 1);
@@ -166,9 +171,21 @@ function makeItem(seed: number, slot: number): DisplayItem {
   };
 }
 
+function figureMat(mesh: THREE.Mesh): THREE.MeshBasicMaterial {
+  const mat = mesh.material;
+  if (mat instanceof THREE.MeshBasicMaterial) return mat;
+  throw new Error("expected MeshBasicMaterial");
+}
+
+function yawTowardCamera(mesh: THREE.Mesh, camera: THREE.Camera) {
+  const dx = camera.position.x - mesh.position.x;
+  const dz = camera.position.z - mesh.position.z;
+  mesh.rotation.y = Math.atan2(dx, dz);
+}
+
 function placeContact(mesh: THREE.Mesh, x: number, slot: number, opacity: number) {
   const row = rowOf(slot);
-  mesh.position.set(x, shelfTopY(row) + 0.012, creatureStandZ() - 0.16);
+  mesh.position.set(x, shelfTopY(row) + 0.014, creatureStandZ());
   const mat = mesh.material;
   if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = opacity;
 }
@@ -213,13 +230,6 @@ function addCabinetCarcass(scene: THREE.Scene, paper: THREE.CanvasTexture, wood:
     runner.rotation.x = -Math.PI / 2;
     runner.position.set(0, shelfTopY(row) + 0.004, SHELF.z + 0.02);
     scene.add(runner);
-
-    const lip = new THREE.Mesh(
-      new THREE.BoxGeometry(SHELF.width, 0.07, 0.07),
-      new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62, color: "#c4966c" }),
-    );
-    lip.position.set(0, shelfTopY(row) + 0.018, boardFrontZ() - 0.03);
-    scene.add(lip);
   }
 
   const posts = [-SHELF.postX, SHELF.postX];
@@ -284,7 +294,7 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
   for (let i = 0; i < COUNT; i++) {
     const marker = makeMarker();
     const pose = slotPose(i);
-    marker.position.set(pose.x, pose.y + 0.01, creatureStandZ() - 0.16);
+    marker.position.set(pose.x, pose.y + 0.016, creatureStandZ());
     scene.add(marker);
     markers.push(marker);
 
@@ -543,8 +553,9 @@ export function updateCabinet(cab: Cabinet) {
     else if (hovered || selected) base = SPRITE_BASE_SCALE * 1.04;
     const squash = item.squash;
     item.sprite.scale.set(base * breath.x * (1 + squash * 0.45), base * aspect * breath.y * (1 - squash), 1);
-    item.sprite.material.rotation = anim.sway * 0.35;
-    item.sprite.material.color.set(lifted ? "#fff6e8" : hovered ? "#fff1dc" : "#ffffff");
+    yawTowardCamera(item.sprite, cab.camera);
+    item.sprite.rotation.z = anim.sway * 0.35;
+    figureMat(item.sprite).color.set(lifted ? "#fff6e8" : hovered ? "#fff1dc" : "#ffffff");
     item.squash *= 0.78;
     if (item.squash < 0.002) item.squash = 0;
 
@@ -579,11 +590,11 @@ export function updateCabinet(cab: Cabinet) {
     const isFocus = cab.focusSlot === s;
     const hoverItem = cab.hoverIndex !== null ? cab.items[cab.hoverIndex] : null;
     const isHover = hoverItem?.slot === s;
-    if (isDrop) mat.opacity = 0.55;
-    else if (isFocus) mat.opacity = 0.32;
-    else if (isHover) mat.opacity = 0.2;
-    else mat.opacity = 0.07;
-    mat.color.set(isDrop ? "#f0d7a0" : isFocus ? "#e2c48a" : "#c4a574");
+    if (isDrop) mat.opacity = 0.92;
+    else if (isFocus) mat.opacity = 0.8;
+    else if (isHover) mat.opacity = 0.5;
+    else mat.opacity = 0.22;
+    mat.color.set(isDrop ? "#ffe7b0" : isFocus ? "#f0d089" : "#d4b07a");
   }
 
   cab.renderer.render(cab.scene, cab.camera);

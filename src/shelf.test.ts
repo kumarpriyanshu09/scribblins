@@ -32,8 +32,9 @@ describe("shelf layout", () => {
     assert.equal(SPRITE_ANCHOR_Y, 1 - GROUND_Y_RATIO);
   });
 
-  it("stands creatures in front of the tray, not inside the wood", () => {
-    assert.ok(creatureStandZ() > boardFrontZ());
+  it("stands creatures on the tray surface, not inside the wood volume's front face", () => {
+    assert.ok(creatureStandZ() < boardFrontZ());
+    assert.ok(creatureStandZ() > boardFrontZ() - SHELF.depth);
   });
 
   it("fits a feet-anchored sprite between shelves", () => {
