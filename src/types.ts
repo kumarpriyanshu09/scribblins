@@ -191,4 +191,6 @@ export type Anchors = {
 export type DrawOptions = {
   crop?: "full" | "face" | "eyes";
   showLabel?: boolean;
+  /** Floor blob under the ink drawing. Off for 3D figures that already sit on a shelf. */
+  showShadow?: boolean;
 };

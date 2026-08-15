@@ -1,7 +1,7 @@
 import { mixSeed, mulberry32 } from "../rng.ts";
 import { InkPen } from "../ink.ts";
 import type { AnimState, Creature, DrawOptions } from "../types.ts";
-import { frameOf, layoutAnchors, LABEL_Y_RATIO, type Frame } from "./layout.ts";
+import { CREATURE_H, CREATURE_W, frameOf, LABEL_Y_RATIO, layoutAnchors, type Frame } from "./layout.ts";
 import { drawArms, drawBody, drawHead, drawLegs, drawNeck, drawShadow } from "./body.ts";
 import { drawEyes, eyeBounds, placedEyes } from "./eyes.ts";
 import { drawBlush, drawMouth, drawNose } from "./face.ts";
@@ -14,8 +14,7 @@ import {
   drawTail,
 } from "./extras.ts";
 
-export const CREATURE_W = 320;
-export const CREATURE_H = 400;
+export { CREATURE_H, CREATURE_W } from "./layout.ts";
 
 function applyCrop(
   ctx: CanvasRenderingContext2D,
@@ -67,7 +66,7 @@ export function drawCreature(
   const inkRng = mulberry32(mixSeed(creature.seed, 0x9e3779b9 * (anim.boilFrame + 1)));
   const pen = new InkPen(ctx, inkRng, creature.ink, creature.palette.ink);
 
-  drawShadow(pen, anchors, creature);
+  if (options.showShadow !== false) drawShadow(pen, anchors, creature);
   drawTail(pen, creature, anchors, anim);
   drawEars(pen, creature, anchors);
   if (creature.body.type !== "blob") {

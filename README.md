@@ -1,8 +1,8 @@
 # Scribblins
 
-Seed-born sketchy ink creatures. One number (or string) determines the whole beast. Canvas draws wobbly ink; Three.js stands them on a paper-lined cabinet. No image assets.
+Seed-born sketchy ink creatures. One number (or string) determines the whole beast. Canvas draws wobbly ink; Three.js stands them as chubby clay figurines on a paper-lined cabinet. No image assets.
 
-Same seed → identical creature. Animations (breath, blink, glance, boil) are independent per creature and hardcoded by body type.
+Same seed → identical creature. Animations (breath, blink, glance, boil) are independent per creature and hardcoded by body type. Orbit the cabinet: they keep their volume instead of spinning like paper cutouts.
 
 ## Run
 
@@ -33,5 +33,6 @@ Share a page with `#s=your-seed`. Jury view: `#s=your-seed&view=jury`.
 - `src/draw/eyes.ts` — isolated eye drawer (iterate without touching the body)
 - `src/animate.ts` — deterministic clocks from time + seed (no frame-rate RNG)
 - `src/shelf.ts` — cubby math: feet on the tray, nearest slot, swaps
-- `src/cabinet.ts` — Three.js sprites + CanvasTexture, standing on shelves
+- `src/figure.ts` — 3D superellipsoid volumes from the same body params, ink painted on the front
+- `src/cabinet.ts` — Three.js figurines + CanvasTexture, standing on shelves
 - `src/interact.ts` — pointer threshold and keyboard map
