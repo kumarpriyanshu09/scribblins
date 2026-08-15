@@ -327,8 +327,8 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
   const bulb = new THREE.PointLight("#ffd7a0", 6, 18, 1.6);
   bulb.position.set(0, 7.2, 2.2);
   scene.add(bulb);
-  const rim = new THREE.DirectionalLight("#ffe6c4", 0.5);
-  rim.position.set(4, 3.4, -5);
+  const rim = new THREE.DirectionalLight("#ffe6c4", 0.85);
+  rim.position.set(6, 2.8, -2.5);
   scene.add(rim);
 
   const items: DisplayItem[] = [];

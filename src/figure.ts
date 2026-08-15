@@ -171,12 +171,17 @@ function makeClayMaterial(
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     color: fill,
-    roughness: 0.86,
-    metalness: 0.03,
+    roughness: 0.92,
+    metalness: 0,
     emissive: fill,
-    emissiveIntensity: 0.12,
+    emissiveIntensity: 0.03,
   });
-  if (map) mat.map = map;
+  if (map) {
+    mat.map = map;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = 1;
+    mat.polygonOffsetUnits = 1;
+  }
   if (!map) return mat;
   mat.customProgramCacheKey = () => "scribblin-ink-clay";
   mat.onBeforeCompile = (shader) => {
@@ -202,7 +207,7 @@ varying vec3 vWorldNormal;`,
         `
 #ifdef USE_MAP
   vec4 inkTex = texture2D(map, vMapUv);
-  float front = smoothstep(-0.08, 0.42, vWorldNormal.z);
+  float front = smoothstep(-0.22, 0.62, vWorldNormal.z);
   diffuseColor.rgb = mix(diffuseColor.rgb, inkTex.rgb, inkTex.a * front);
 #endif
 `,
@@ -216,7 +221,7 @@ function addVolume(
   geo: THREE.BufferGeometry,
   fill: THREE.Material,
   outline: THREE.Material,
-  pad = 0.018,
+  pad = 0.01,
 ) {
   const mesh = new THREE.Mesh(geo, fill);
   const shell = new THREE.Mesh(outlineGeometry(geo, pad), outline);
@@ -323,7 +328,7 @@ export function buildFigure(creature: Creature, inkMap: THREE.Texture): FigureBu
   const belly = 1 + creature.body.belly * 0.15;
   const rx = canvasLen(anchors.bodyRadiusX * belly);
   const ry = canvasLen(anchors.bodyRadiusY);
-  const rz = Math.max(0.11, rx * bodyDepthRatio(creature.body.type));
+  const rz = Math.max(0.14, rx * bodyDepthRatio(creature.body.type));
   const hrx = canvasLen(anchors.headRadiusX);
   const hry = canvasLen(anchors.headRadiusY);
   const hrz = Math.max(0.09, hrx * bodyDepthRatio(creature.body.type) * 0.92);
@@ -363,7 +368,7 @@ export function buildFigure(creature: Creature, inkMap: THREE.Texture): FigureBu
       24,
       14,
     );
-    addVolume(volume, headGeo, paint, outline, 0.016);
+    addVolume(volume, headGeo, paint, outline, 0.01);
     if (creature.head.neck > 0.005) {
       const top = canvasToLocal(anchors.headCenter.x, anchors.headCenter.y + anchors.headRadiusY * 0.55);
       const bot = canvasToLocal(anchors.bodyCenter.x, anchors.bodyCenter.y - anchors.bodyRadiusY * 0.55);
@@ -430,9 +435,9 @@ export function disposeFigure(root: THREE.Object3D) {
 }
 
 export function tintFill(mats: THREE.MeshStandardMaterial[], mode: "lifted" | "hover" | "idle") {
-  const em = mode === "lifted" ? 0.22 : mode === "hover" ? 0.1 : 0;
+  const em = mode === "lifted" ? 0.16 : mode === "hover" ? 0.07 : 0;
   for (const mat of mats) {
-    mat.emissiveIntensity = 0.12 + em;
+    mat.emissiveIntensity = 0.03 + em;
   }
 }
 
