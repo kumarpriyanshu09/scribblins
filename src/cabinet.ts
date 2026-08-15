@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { getAnimState, spriteBreathScale } from "./animate.ts";
-import { drawCreature, makeCreatureCanvas, CREATURE_W, CREATURE_H } from "./draw/creature.ts";
+import { drawCreature, makeCreatureCanvas } from "./draw/creature.ts";
+import { buildFigure, disposeFigure, drawNameplate, tintFill } from "./figure.ts";
 import { generateCreature } from "./generate.ts";
 import { mixSeed } from "./rng.ts";
 import { drawPaper, drawWood, makeTextureCanvas } from "./paper.ts";
@@ -9,7 +10,6 @@ import {
   COUNT,
   ROWS,
   SHELF,
-  SPRITE_ANCHOR_Y,
   SPRITE_BASE_SCALE,
   boardFrontZ,
   clampToCabinet,
@@ -35,15 +35,17 @@ const MAX_POLAR = Math.PI * 0.52;
 const MIN_DIST = 4.6;
 const MAX_DIST = 16;
 
-const FIGURE_GEO = new THREE.PlaneGeometry(1, 1);
-FIGURE_GEO.translate(0, 0.5 - SPRITE_ANCHOR_Y, 0);
-
 export type DisplayItem = {
   creature: Creature;
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
-  sprite: THREE.Mesh;
+  sprite: THREE.Group;
+  volume: THREE.Group;
+  fillMats: THREE.MeshStandardMaterial[];
+  nameplate: THREE.Mesh;
+  nameCanvas: HTMLCanvasElement;
+  nameTexture: THREE.CanvasTexture;
   shadow: THREE.Mesh;
   slot: number;
   bounce: number;
@@ -128,6 +130,47 @@ function makeMarker(): THREE.Mesh {
   return mesh;
 }
 
+function makeNameplate(): {
+  mesh: THREE.Mesh;
+  canvas: HTMLCanvasElement;
+  texture: THREE.CanvasTexture;
+} {
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = 56;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.16),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  mesh.renderOrder = 3;
+  return { mesh, canvas, texture };
+}
+
+function rebuildItemFigure(item: DisplayItem) {
+  if (item.volume.parent) item.sprite.remove(item.volume);
+  disposeFigure(item.volume);
+  const built = buildFigure(item.creature, item.texture);
+  item.volume = built.volume;
+  item.fillMats = built.fillMats;
+  item.sprite.add(item.volume);
+  item.nameplate.position.set(0, 0.028, built.frontZ + 0.07);
+  if (!item.nameplate.parent) item.sprite.add(item.nameplate);
+  const nameCtx = item.nameCanvas.getContext("2d");
+  if (nameCtx) {
+    drawNameplate(nameCtx, item.creature);
+    item.nameTexture.needsUpdate = true;
+  }
+}
+
 function makeItem(seed: number, slot: number): DisplayItem {
   const creature = generateCreature(seed);
   const canvas = makeCreatureCanvas();
@@ -138,28 +181,24 @@ function makeItem(seed: number, slot: number): DisplayItem {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  const material = new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    side: THREE.DoubleSide,
-  });
-  const sprite = new THREE.Mesh(FIGURE_GEO, material);
+  const name = makeNameplate();
+  const sprite = new THREE.Group();
   sprite.rotation.order = "YZX";
-  sprite.renderOrder = 2;
-  const aspect = CREATURE_H / CREATURE_W;
-  sprite.scale.set(SPRITE_BASE_SCALE, SPRITE_BASE_SCALE * aspect, 1);
   const pose = slotPose(slot);
   sprite.position.set(pose.x, pose.y, pose.z);
   const shadow = makeShadow();
   placeContact(shadow, pose.x, slot, 0.28);
-  return {
+  const item: DisplayItem = {
     creature,
     canvas,
     ctx,
     texture,
     sprite,
+    volume: new THREE.Group(),
+    fillMats: [],
+    nameplate: name.mesh,
+    nameCanvas: name.canvas,
+    nameTexture: name.texture,
     shadow,
     slot,
     bounce: 0,
@@ -168,18 +207,19 @@ function makeItem(seed: number, slot: number): DisplayItem {
     lastBlink: 0,
     lastGlanceKey: -1,
   };
+  rebuildItemFigure(item);
+  redrawItem(item, 0);
+  return item;
 }
 
-function figureMat(mesh: THREE.Mesh): THREE.MeshBasicMaterial {
-  const mat = mesh.material;
-  if (mat instanceof THREE.MeshBasicMaterial) return mat;
-  throw new Error("expected MeshBasicMaterial");
-}
-
-function yawTowardCamera(mesh: THREE.Mesh, camera: THREE.Camera) {
-  const dx = camera.position.x - mesh.position.x;
-  const dz = camera.position.z - mesh.position.z;
-  mesh.rotation.y = Math.atan2(dx, dz);
+function itemIndexFromObject(cab: Cabinet, obj: THREE.Object3D): number | null {
+  let o: THREE.Object3D | null = obj;
+  while (o) {
+    const index = cab.items.findIndex((item) => item.sprite === o);
+    if (index >= 0) return index;
+    o = o.parent;
+  }
+  return null;
 }
 
 function placeContact(mesh: THREE.Mesh, x: number, slot: number, opacity: number) {
@@ -287,6 +327,9 @@ export function createCabinet(canvas: HTMLCanvasElement, pageSeed: number): Cabi
   const bulb = new THREE.PointLight("#ffd7a0", 6, 18, 1.6);
   bulb.position.set(0, 7.2, 2.2);
   scene.add(bulb);
+  const rim = new THREE.DirectionalLight("#ffe6c4", 0.85);
+  rim.position.set(6, 2.8, -2.5);
+  scene.add(rim);
 
   const items: DisplayItem[] = [];
   const markers: THREE.Mesh[] = [];
@@ -335,6 +378,7 @@ export function hatchPage(cab: Cabinet, pageSeed: number) {
     item.lastBoil = -1;
     item.bounce = 0.08;
     item.squash = 0.06;
+    rebuildItemFigure(item);
     const pose = slotPose(i);
     item.sprite.position.set(pose.x, pose.y, pose.z);
     redrawItem(item, 0);
@@ -348,12 +392,13 @@ export function reseedIndex(cab: Cabinet, index: number, seed: number) {
   item.lastBoil = -1;
   item.bounce = 0.1;
   item.squash = 0.08;
+  rebuildItemFigure(item);
   redrawItem(item, cab.clock.elapsedTime);
 }
 
 export function redrawItem(item: DisplayItem, time: number) {
   const anim = getAnimState(item.creature, time);
-  drawCreature(item.ctx, item.creature, anim, { showLabel: true, crop: "full" });
+  drawCreature(item.ctx, item.creature, anim, { showLabel: false, showShadow: false, crop: "full" });
   item.texture.needsUpdate = true;
   item.lastBoil = anim.boilFrame;
   item.lastBlink = anim.blinkAmount;
@@ -379,14 +424,20 @@ export function pointerOnCabinet(cab: Cabinet, ndcX: number, ndcY: number): THRE
 export function pickCreature(cab: Cabinet, ndcX: number, ndcY: number): number | null {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), cab.camera);
-  const hits = ray.intersectObjects(cab.items.map((i) => i.sprite));
+  const hits = ray.intersectObjects(
+    cab.items.map((i) => i.sprite),
+    true,
+  );
   if (!hits[0]) return null;
   const mouse = new THREE.Vector2(ndcX, ndcY);
   const projected = new THREE.Vector3();
   let best = hits[0]!;
   let bestD = Infinity;
   for (const hit of hits) {
-    projected.copy(hit.object.position).project(cab.camera);
+    let root: THREE.Object3D | null = hit.object;
+    while (root?.parent && cab.items.every((item) => item.sprite !== root)) root = root.parent;
+    if (!root) continue;
+    projected.copy(root.position).project(cab.camera);
     const dx = projected.x - mouse.x;
     const dy = projected.y - mouse.y;
     const d = dx * dx + dy * dy;
@@ -395,8 +446,7 @@ export function pickCreature(cab: Cabinet, ndcX: number, ndcY: number): number |
       best = hit;
     }
   }
-  const index = cab.items.findIndex((i) => i.sprite === best.object);
-  return index >= 0 ? index : null;
+  return itemIndexFromObject(cab, best.object);
 }
 
 export function beginPotentialDrag(cab: Cabinet, itemIndex: number, ndcX: number, ndcY: number) {
@@ -542,7 +592,6 @@ export function updateCabinet(cab: Cabinet) {
     const item = cab.items[i]!;
     const anim = getAnimState(item.creature, time);
     const breath = spriteBreathScale(item.creature, anim);
-    const aspect = CREATURE_H / CREATURE_W;
     const selected = cab.inspectIndex === i || (cab.focusSlot !== null && item.slot === cab.focusSlot);
     const hovered = cab.hoverIndex === i;
     const lifted = dragging === i;
@@ -551,10 +600,15 @@ export function updateCabinet(cab: Cabinet) {
     else if (cab.inspectIndex === i) base = SPRITE_BASE_SCALE * 1.1;
     else if (hovered || selected) base = SPRITE_BASE_SCALE * 1.04;
     const squash = item.squash;
-    item.sprite.scale.set(base * breath.x * (1 + squash * 0.45), base * aspect * breath.y * (1 - squash), 1);
-    yawTowardCamera(item.sprite, cab.camera);
+    const s = base / SPRITE_BASE_SCALE;
+    item.sprite.scale.setScalar(s);
+    item.volume.scale.set(
+      breath.x * (1 + squash * 0.45),
+      breath.y * (1 - squash),
+      0.5 * (breath.x + breath.y),
+    );
     item.sprite.rotation.z = anim.sway * 0.35;
-    figureMat(item.sprite).color.set(lifted ? "#fff6e8" : hovered ? "#fff1dc" : "#ffffff");
+    tintFill(item.fillMats, lifted ? "lifted" : hovered || selected ? "hover" : "idle");
     item.squash *= 0.78;
     if (item.squash < 0.002) item.squash = 0;
 
